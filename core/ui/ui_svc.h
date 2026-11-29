@@ -474,6 +474,10 @@ typedef enum {
 	UI_SET_W2_STYLE,
 	UI_SET_W2_UTC_OFF,
 #endif
+	// W2WFP audio (Settings > Audio, w2wfp.md 36; settings_t.w2_audio; after the ids the
+	// numbered tests name): Mic sensitivity MIC_SENS_*, Receive
+	// sensitivity RX_SENS_*, the speaker's and the microphone's EQ styles VOICE_EQ_* (radio/voice_audio.h)
+	UI_SET_W2_MIC_SENS, UI_SET_W2_RX_SENS, UI_SET_W2_EQ_RX, UI_SET_W2_EQ_TX,
 	UI_SET_COUNT
 } ui_setting_t;
 

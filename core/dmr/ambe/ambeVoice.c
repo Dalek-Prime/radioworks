@@ -5,6 +5,7 @@
 #include "dmr/ambe/ambeFec.h"
 #include "config.h"
 #include "radio/sigtone.h"
+#include "radio/voice_audio.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -572,6 +573,14 @@ static void tx_block(const int16_t *mic)
 		}
 		mic = scaled;
 	}
+	// W2WFP: the microphone's EQ style (w2wfp.md 36)
+	if (voice_audio_eq_style(true) != VOICE_EQ_FLAT) {
+		if (mic != scaled) {
+			memcpy(scaled, mic, sizeof scaled);
+			mic = scaled;
+		}
+		voice_audio_tx(scaled, AUDIO_BLOCK_SAMPLES);
+	}
 #if CONFIG_SIG_TONES
 	// The tone's last block: tone_active stays set until its frame is queued and tone_last_* published below, so
 	// source_busy() never reads false with the end tone's frames still to go. A full queue drops this frame and the
@@ -624,6 +633,7 @@ void ambeVoiceAudioBlock(const int16_t *mic, int16_t *spk, void *ctx)
 	// DMR is simplex: TX first (a fresh transmission resets the vocoder), then RX playback (silent while transmitting)
 	tx_block(mic);
 	rx_block(spk);
+	voice_audio_rx(spk, AUDIO_BLOCK_SAMPLES);	// W2WFP: the receive sensitivity gate and the speaker's EQ (w2wfp.md 36)
 	ambe_voice_mixer_t mix = LOAD(mixer);
 	if (mix != NULL && mix(spk)) {
 		cb_mixing = true;
@@ -646,6 +656,11 @@ void ambeVoiceSetMicGain(uint8_t step)
 {
 	static const uint16_t q8[11] = { 81, 102, 128, 161, 203, 256, 322, 406, 511, 643, 810 };
 	STORE(mic_gain_q8, q8[step > 10 ? 10 : step]);
+}
+
+void ambeVoiceSetMicGainDb(int8_t db)
+{
+	STORE(mic_gain_q8, voice_gain_q8(db));
 }
 
 void ambeVoiceSetEncodeOptions(uint32_t opts)

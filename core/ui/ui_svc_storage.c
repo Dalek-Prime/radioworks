@@ -16,6 +16,7 @@
 #include "board.h"
 #include "ui_svc.h"
 #include "i18n.h"
+#include "radio/voice_audio.h"
 #include "radio/radio.h"
 #include "settings/settings.h"
 #include "radio/ref_trim.h"
@@ -339,6 +340,18 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 	case UI_SET_DMR_ID:
 		return (int32_t)codeplug_dmr_id();
 #endif
+	// W2WFP audio (w2wfp.md 36)
+	case UI_SET_W2_MIC_SENS: {
+		uint8_t v = SETTINGS_FIELD(w2_audio[0]) & 3u;
+		return v <= MIC_SENS_HIGH ? v : MIC_SENS_MEDIUM;
+	}
+	case UI_SET_W2_RX_SENS:
+		return (SETTINGS_FIELD(w2_audio[0]) >> 2) & 3u;
+	case UI_SET_W2_EQ_RX:
+	case UI_SET_W2_EQ_TX: {
+		uint8_t v = id == UI_SET_W2_EQ_RX ? (SETTINGS_FIELD(w2_audio[0]) >> 4) & 7u : SETTINGS_FIELD(w2_audio[1]) & 7u;
+		return v < VOICE_EQ_STYLES ? v : VOICE_EQ_FLAT;
+	}
 	case UI_SET_NOISE_REDUCTION:
 		return (SETTINGS_FIELD(accent) & SETTINGS_AUDIO_NO_NOISE_REDUCTION) == 0;
 	case UI_SET_MIC_AGC:
@@ -667,6 +680,26 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_DMR_ID:
 		return dmr_id_post((uint32_t)value);
 #endif
+	case UI_SET_W2_MIC_SENS:	// W2WFP audio (w2wfp.md 36); ui_svc_apply hands them on
+	case UI_SET_W2_RX_SENS:
+	case UI_SET_W2_EQ_RX:
+	case UI_SET_W2_EQ_TX: {
+		st = settings_begin();
+		uint8_t a = st->w2_audio[0], b = st->w2_audio[1];
+		if (id == UI_SET_W2_MIC_SENS) {
+			a = (uint8_t)((a & ~3u) | (uint8_t)clamp16(value, 0, MIC_SENS_HIGH));
+		} else if (id == UI_SET_W2_RX_SENS) {
+			a = (uint8_t)((a & ~0x0Cu) | (uint8_t)(clamp16(value, 0, RX_SENS_LEVELS - 1) << 2));
+		} else if (id == UI_SET_W2_EQ_RX) {
+			a = (uint8_t)((a & ~0x70u) | (uint8_t)(clamp16(value, 0, VOICE_EQ_STYLES - 1) << 4));
+		} else {
+			b = (uint8_t)((b & ~7u) | (uint8_t)clamp16(value, 0, VOICE_EQ_STYLES - 1));
+		}
+		st->w2_audio[0] = a;
+		st->w2_audio[1] = b;
+		settings_end(hal_millis());
+		return true;
+	}
 	case UI_SET_NOISE_REDUCTION:	// ui_svc_apply hands them to the vocoder
 	case UI_SET_MIC_AGC: {
 		// The stored bit is set for "on" with AGC, for "off" with noise reduction (0 = the defaults)
@@ -1589,6 +1622,7 @@ typedef struct {
 	int8_t utc_off;		// the clock's hours from UTC; absent: 0
 	uint8_t extra;		// the style extras' bits; absent: 0
 #endif
+	uint8_t audio[5];	// W2WFP audio: mic sensitivity, mic gain, receive sensitivity, EQ speaker, EQ mic; 0xFF absent
 } w2_ui_keys_t;
 static const codeplug_key_row_t w2_ui_rows[] = {
 	CODEPLUG_KEY_ROW(CODEPLUG_KEY_W2_UPDOWN, CODEPLUG_T_ENUM, 1, w2_ui_keys_t, updown, 0, 2),
@@ -1605,6 +1639,11 @@ static const codeplug_key_row_t w2_ui_rows[] = {
 	CODEPLUG_KEY_ROW(CODEPLUG_KEY_W2_UTC_OFF, CODEPLUG_T_INT, 1, w2_ui_keys_t, utc_off, -12, 14),
 	CODEPLUG_KEY_ROW(CODEPLUG_KEY_W2_STYLE_EXTRA, CODEPLUG_T_ENUM, 1, w2_ui_keys_t, extra, 0, 7),
 #endif
+	CODEPLUG_KEY_ROW(CODEPLUG_KEY_W2_MIC_SENS, CODEPLUG_T_ENUM, 1, w2_ui_keys_t, audio[0], 0, 2),
+	CODEPLUG_KEY_ROW(CODEPLUG_KEY_W2_MIC_GAIN, CODEPLUG_T_UINT, 1, w2_ui_keys_t, audio[1], 0, 10),
+	CODEPLUG_KEY_ROW(CODEPLUG_KEY_W2_RX_SENS, CODEPLUG_T_ENUM, 1, w2_ui_keys_t, audio[2], 0, 3),
+	CODEPLUG_KEY_ROW(CODEPLUG_KEY_W2_EQ_RX, CODEPLUG_T_ENUM, 1, w2_ui_keys_t, audio[3], 0, 5),
+	CODEPLUG_KEY_ROW(CODEPLUG_KEY_W2_EQ_TX, CODEPLUG_T_ENUM, 1, w2_ui_keys_t, audio[4], 0, 5),
 };
 static uint8_t w2_night_color, w2_night_level = 20;	// night mode (w2wfp.md 15), from the codeplug
 
@@ -1679,8 +1718,9 @@ static void w2_ui_keys(void)
 	(void)codeplug_kv_get(CODEPLUG_KEY_W2_HIDE_TG, w2_hide_tg, sizeof w2_hide_tg);	// shorter: the rest show it
 	w2_ui_keys_t k = { 0xFFu, 0xFFFFu, 0, 0, 0xFFu, 0, 0, 0,
 #if CONFIG_W2_STYLES
-		0, 0xFFu, 0, 0
+		0, 0xFFu, 0, 0,
 #endif
+		{ 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu }
 	};
 	codeplug_keys_apply(w2_ui_rows, (uint8_t)(sizeof w2_ui_rows / sizeof w2_ui_rows[0]), &k);
 	if (k.updown != 0xFFu) {
@@ -1693,6 +1733,20 @@ static void w2_ui_keys(void)
 	w2_put(UI_SET_W2_TG, k.tg);
 	if (k.ptt_locked != 0xFFu) {
 		w2_put(UI_SET_PTT_LOCKED, k.ptt_locked);
+	}
+	// W2WFP audio (w2wfp.md 36): set on the radio too, so the codeplug's value is taken only when it changes from the
+	// one last seen; the load at power up only notes it, so a change made on the radio outlives a power cycle
+	static const uint8_t audio_ids[5] = { UI_SET_W2_MIC_SENS, UI_SET_MIC_GAIN, UI_SET_W2_RX_SENS, UI_SET_W2_EQ_RX,
+					      UI_SET_W2_EQ_TX };
+	static uint8_t audio_seen[5] = { 0xFEu, 0xFEu, 0xFEu, 0xFEu, 0xFEu };	// 0xFE: none seen yet (power up)
+	for (uint8_t i = 0; i < 5; i++) {
+		if (k.audio[i] != audio_seen[i]) {
+			if (k.audio[i] != 0xFFu && audio_seen[i] != 0xFEu) {
+				w2_put(audio_ids[i], k.audio[i]);
+				ui_svc_apply(audio_ids[i], k.audio[i]);
+			}
+			audio_seen[i] = k.audio[i];
+		}
 	}
 	w2_night_color = k.night_color;
 	w2_night_level = k.night_level != 0 ? k.night_level : 20u;

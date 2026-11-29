@@ -25,6 +25,7 @@
 #include "radio/tones.h"
 #include "radio/sigtone.h"
 #include "radio/mic_gain.h"
+#include "radio/voice_audio.h"
 #include "radio/ref_trim.h"
 #include "radio/radio_am.h"
 #include "radio/radio_bands.h"
@@ -6833,10 +6834,6 @@ static const set_item_t s_talk[] = {
 	LIST(TRN(SET_LABEL_FM_BROADCAST_STEP, "FM broadcast step"), "VFO tuning radio station 200 kHz odd",
 		UI_SET_BCAST_STEP, v_bcast_step, n_bcast_step),
 #endif
-	NUMBER(TRN(SET_LABEL_MIC_GAIN, "Mic gain"), NULL, UI_SET_MIC_GAIN, 0, 10, 1, NULL),
-	TOGGLE(TRN(SET_LABEL_MIC_AGC, "Mic AGC"), "automatic gain level", UI_SET_MIC_AGC),
-	TOGGLE(TRN(SET_LABEL_MIC_NOISE_REDUCTION, "Mic noise reduction"), "noise suppression background",
-		UI_SET_NOISE_REDUCTION),
 	TOGGLE(TRN(SET_LABEL_MONITOR_BY_DEFAULT, "Monitor by default"), "digital monitor promiscuous hear all",
 		UI_SET_HEAR_ALL_DEFAULT),
 	TOGGLE(TRN(SET_LABEL_SHOW_TALKER_ALIAS, "Show talker alias"), NULL, UI_SET_ALIAS_SHOW),
@@ -6854,6 +6851,36 @@ static const set_item_t s_talk[] = {
 		UI_SET_SFR_CWID, v_sfrcwid, n_sfrcwid),
 #endif
 };
+// W2WFP (w2wfp.md 36): the microphone and the speaker. Mic gain, AGC and noise reduction came from Talk & listen
+static const int16_t v_mic_sens[] = { MIC_SENS_LOW, MIC_SENS_MEDIUM, MIC_SENS_HIGH };
+static const tr_id_t n_mic_sens[] = { TRN(AUDIO_VALUE_LOW, "Low"), TRN(AUDIO_VALUE_MEDIUM, "Medium"),
+	TRN(AUDIO_VALUE_HIGH, "High") };
+#if CONFIG_W2_AUDIO
+static const int16_t v_eq[] = { VOICE_EQ_FLAT, VOICE_EQ_CLEAR, VOICE_EQ_BRIGHT, VOICE_EQ_BASS, VOICE_EQ_WARM,
+	VOICE_EQ_LOW_CUT };
+static const tr_id_t n_eq[] = { TRN(AUDIO_EQ_FLAT, "Flat"), TRN(AUDIO_EQ_CLEAR_VOICE, "Clear voice"),
+	TRN(AUDIO_EQ_BRIGHT, "Bright"), TRN(AUDIO_EQ_BASS_BOOST, "Bass boost"), TRN(AUDIO_EQ_WARM, "Warm"),
+	TRN(AUDIO_EQ_LOW_CUT, "Low cut") };
+static const int16_t v_rx_sens[] = { RX_SENS_NORMAL, RX_SENS_MEDIUM, RX_SENS_LOW, RX_SENS_LOCAL };
+static const tr_id_t n_rx_sens[] = { TRN(AUDIO_VALUE_NORMAL, "Normal"), TRN(AUDIO_VALUE_MEDIUM, "Medium"),
+	TRN(AUDIO_VALUE_LOW, "Low"), TRN(AUDIO_VALUE_LOCAL, "Local") };
+#endif
+static const set_item_t s_audio[] = {
+	LIST(TRN(AUDIO_LABEL_MIC_SENSITIVITY, "Mic sensitivity"), "microphone level loud quiet", UI_SET_W2_MIC_SENS,
+		v_mic_sens, n_mic_sens),
+	NUMBER(TRN(SET_LABEL_MIC_GAIN, "Mic gain"), "microphone fine level", UI_SET_MIC_GAIN, 0, 10, 1, NULL),
+	TOGGLE(TRN(SET_LABEL_MIC_AGC, "Mic AGC"), "automatic gain level", UI_SET_MIC_AGC),
+	TOGGLE(TRN(SET_LABEL_MIC_NOISE_REDUCTION, "Mic noise reduction"), "noise suppression background",
+		UI_SET_NOISE_REDUCTION),
+#if CONFIG_W2_AUDIO
+	LIST(TRN(AUDIO_LABEL_MIC_EQ, "Mic EQ"), "equalizer microphone tone style transmit", UI_SET_W2_EQ_TX, v_eq, n_eq),
+	LIST(TRN(AUDIO_LABEL_SPEAKER_EQ, "Speaker EQ"), "equalizer speaker tone style bass treble receive",
+		UI_SET_W2_EQ_RX, v_eq, n_eq),
+	LIST(TRN(AUDIO_LABEL_RX_SENSITIVITY, "Receive sensitivity"), "weak signals squelch RSSI local distant",
+		UI_SET_W2_RX_SENS, v_rx_sens, n_rx_sens),
+#endif
+};
+
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
 static const set_item_t s_privacy[] = {
 	LIST(TRN(SET_LABEL_PRIVACY_KEY_TYPE, "Key type"), "privacy encryption", UI_SET_PRIVACY_TYPE, v_ptype, n_ptype),
@@ -7017,6 +7044,8 @@ static const set_group_t groups[] = {
 	GROUP_T(TRN(SET_ROW_SIGNALING_TONES, "Signaling tones"), TRN(SET_TITLE_SIGNALING_TONES, "Signaling Tones"),
 		s_sigtones),
 #endif
+	// W2WFP (w2wfp.md 36): after the others, so they keep their keys; before Advanced, which stays last
+	GROUP(TRN(SET_ROW_AUDIO, "Audio"), s_audio),
 	GROUP(TRN(SET_ROW_ADVANCED, "Advanced"), s_advanced),
 };
 #define GROUPS	(sizeof groups / sizeof groups[0])

@@ -398,6 +398,14 @@ typedef struct {
 	// talk groups of the zone's (or its scan list's) channels of the same system; tscan_ch is the channel it runs on
 	bool tscan;
 	uint16_t tscan_ch;
+	// W2WFP (w2wfp.md 36): a DMR, P25 or NXDN call is playing (rxs_call), and whether its level at the start passed
+	// the receive sensitivity (rxs_open: the voice paths' gate)
+#define RADIO_RX_SENS_WAIT_MS	400u	// a DMR call whose level didn't move from the last call's: judged by it then
+	bool rxs_call;
+	bool rxs_open;
+	bool rxs_decided;		// the call's level was judged (rx_sens_gate)
+	uint32_t rxs_ms;		// the call started playing here
+	int16_t rxs_level;		// ... at this level (a DMR call's: the last call's, held)
 #if CONFIG_SCAN
 	scan_t scan;
 	radio_dual_ref_t dual[2];	// SCAN_DUAL: the two channels

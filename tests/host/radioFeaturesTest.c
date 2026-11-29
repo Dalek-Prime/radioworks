@@ -10,6 +10,7 @@
 #define board board_as_declared
 #include "board.h"
 #undef board
+#include "radio/voice_audio.h"
 #include "radio/radio_sm.h"
 #include "radio/scan.h"
 #include "radio/beep.h"
@@ -1612,6 +1613,43 @@ static void test_scan_list(void)
 	CHECK(moves == 4 && !on8 && sm.view.scan == SCAN_ZONE && sm.scan.skipped == 0);
 	req(RREQ_SCAN, RSCAN_CANCEL);
 	kv_zone_scan[0] = 0;
+}
+
+// W2WFP (w2wfp.md 36): receive sensitivity on FM. With the squelch set, a carrier under the level's floor doesn't open
+// it; a strong one does; Normal opens on the squelch alone, and an open squelch (0) hears everything
+static void test_rx_sens(void)
+{
+	start();
+	CHECK(sm.view.channel_number == 1 && sm.view.squelch != 0);
+	radio_settings_t r = sm.set;
+	r.rx_sens = RX_SENS_LOCAL;
+	radio_sm_set_settings(&sm, &r, now);
+	CHECK(sm.set.rx_sens == RX_SENS_LOCAL);
+	signal_on(0, 146520000, 30, no_tone);
+	hw.sig[0].dbm = -110;	// quiet enough for the squelch, under Local's floor
+	run(300);
+	CHECK(sm.view.state == RS_IDLE && !hw.audio);
+	hw.sig[0].dbm = -70;
+	run(300);
+	CHECK(sm.view.state == RS_RX && hw.audio);
+	hw.sig[0].hz = 0;
+	run(500);
+	CHECK(sm.view.state == RS_IDLE);
+	// Normal: the weak carrier opens the squelch as before
+	r.rx_sens = RX_SENS_NORMAL;
+	radio_sm_set_settings(&sm, &r, now);
+	signal_on(0, 146520000, 30, no_tone);
+	hw.sig[0].dbm = -110;
+	run(300);
+	CHECK(sm.view.state == RS_RX);
+	hw.sig[0].hz = 0;
+	run(500);
+	// An unknown level reads Normal
+	r.rx_sens = 9;
+	radio_sm_set_settings(&sm, &r, now);
+	CHECK(sm.set.rx_sens == RX_SENS_NORMAL);
+	// The digital gate starts open, and no call leaves it so
+	CHECK(voice_audio_gate_open() && !sm.rxs_call);
 }
 
 static void test_scan_ptt_and_modes(void)
@@ -5156,6 +5194,7 @@ int main(void)
 	test_tone_keys();
 	test_dmr_short_press_wake();
 	test_vibrate();
+	test_rx_sens();
 	test_host_audio();
 	printf("# radioFeaturesTest: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");
 	return failures != 0;

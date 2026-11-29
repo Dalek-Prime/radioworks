@@ -4028,21 +4028,6 @@ msgid "FM broadcast step"
 msgstr "Paso FM comercial"
 
 #: core/ui/ui_menus.c
-msgctxt "SET_LABEL_MIC_GAIN"
-msgid "Mic gain"
-msgstr "Ganancia mic"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_LABEL_MIC_AGC"
-msgid "Mic AGC"
-msgstr "AGC mic"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_LABEL_MIC_NOISE_REDUCTION"
-msgid "Mic noise reduction"
-msgstr "Reducción ruido mic"
-
-#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MONITOR_BY_DEFAULT"
 msgid "Monitor by default"
 msgstr "Monitor por defecto"
@@ -4071,6 +4056,96 @@ msgstr "Recepción SFR"
 msgctxt "SET_LABEL_SFR_CW_ID"
 msgid "SFR CW ID"
 msgstr "ID CW SFR"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_VALUE_LOW"
+msgid "Low"
+msgstr "Baja"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_VALUE_MEDIUM"
+msgid "Medium"
+msgstr "Media"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_VALUE_HIGH"
+msgid "High"
+msgstr "Alta"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_EQ_FLAT"
+msgid "Flat"
+msgstr "Plana"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_EQ_CLEAR_VOICE"
+msgid "Clear voice"
+msgstr "Voz clara"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_EQ_BRIGHT"
+msgid "Bright"
+msgstr "Brillante"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_EQ_BASS_BOOST"
+msgid "Bass boost"
+msgstr "Más graves"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_EQ_WARM"
+msgid "Warm"
+msgstr "Cálida"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_EQ_LOW_CUT"
+msgid "Low cut"
+msgstr "Corte de graves"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_VALUE_NORMAL"
+msgid "Normal"
+msgstr "Normal"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_VALUE_LOCAL"
+msgid "Local"
+msgstr "Local"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_LABEL_MIC_SENSITIVITY"
+msgid "Mic sensitivity"
+msgstr "Sensibilidad mic"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_MIC_GAIN"
+msgid "Mic gain"
+msgstr "Ganancia mic"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_MIC_AGC"
+msgid "Mic AGC"
+msgstr "AGC mic"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_MIC_NOISE_REDUCTION"
+msgid "Mic noise reduction"
+msgstr "Reducción ruido mic"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_LABEL_MIC_EQ"
+msgid "Mic EQ"
+msgstr "EQ del mic"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_LABEL_SPEAKER_EQ"
+msgid "Speaker EQ"
+msgstr "EQ del altavoz"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_LABEL_RX_SENSITIVITY"
+msgid "Receive sensitivity"
+msgstr "Sensibilidad RX"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_PRIVACY_KEY_TYPE"
@@ -4306,6 +4381,11 @@ msgstr "Tonos de señalización"
 msgctxt "SET_TITLE_SIGNALING_TONES"
 msgid "Signaling Tones"
 msgstr "Tonos de Señalización"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_ROW_AUDIO"
+msgid "Audio"
+msgstr "Audio"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_ROW_ADVANCED"

@@ -225,10 +225,22 @@ static int32_t settings[UI_SET_RAM_COUNT] = {
 // (ui_svc_storage.c keeps the ones settings_t has fields for: these are the defaults of the rest, and the UI's
 // stand-ins in a build without the store)
 
-int32_t ui_svc_ram_get(uint8_t id) { return id < UI_SET_RAM_COUNT ? settings[id] : 0; }
+// W2WFP audio (w2wfp.md 36): past the table, a few bytes of their own (Medium, Normal, Flat: 0)
+static int32_t w2_audio[UI_SET_W2_EQ_TX - UI_SET_W2_MIC_SENS + 1];
+
+int32_t ui_svc_ram_get(uint8_t id)
+{
+	if (id >= UI_SET_W2_MIC_SENS && id <= UI_SET_W2_EQ_TX)
+		return w2_audio[id - UI_SET_W2_MIC_SENS];
+	return id < UI_SET_RAM_COUNT ? settings[id] : 0;
+}
 
 bool ui_svc_ram_set(uint8_t id, int32_t value)
 {
+	if (id >= UI_SET_W2_MIC_SENS && id <= UI_SET_W2_EQ_TX) {
+		w2_audio[id - UI_SET_W2_MIC_SENS] = value;
+		return true;
+	}
 	if (id >= UI_SET_RAM_COUNT)
 		return false;	// past the table (RAM is short): the codeplug's, set through ui_svc_storage.c
 	settings[id] = value;

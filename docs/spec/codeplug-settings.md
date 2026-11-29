@@ -131,6 +131,11 @@ continuation keeps the reserved bytes and the header length as it found them.
 | 0x802A | Mode | enum | W2WFP build: 0 Bright mode (the light theme), 1 Dark mode; taken when it changes from the value last seen ([w2wfp.md](w2wfp.md) 30) | the radio's theme | the W2WFP build |
 | 0x802B | Clock offset | int | W2WFP build: the clock's hours from UTC, -12..14 ([w2wfp.md](w2wfp.md) 30) | 0 (UTC) | the W2WFP build |
 | 0x802C | Home extras | enum | W2WFP build: bit 0 Modern's last caller, bit 1 its protocol line, bit 2 Tactical simple mode's last caller ([w2wfp.md](w2wfp.md) 30) | none | the W2WFP build |
+| 0x802D | Mic sensitivity | enum | W2WFP build: 0 Medium, 1 Low (-6 dB), 2 High (+6 dB), added to Mic gain; taken when it changes from the value last seen ([w2wfp.md](w2wfp.md) 36) | the radio's own | the W2WFP build |
+| 0x802E | Mic gain | uint | W2WFP build: 0-10, 2 dB a step, 5 the board's level (`settings_t.mic_gain`); taken as 0x802D | the radio's own | the W2WFP build |
+| 0x802F | Receive sensitivity | enum | W2WFP build: 0 Normal, 1 Medium, 2 Low, 3 Local: the weakest signal that opens the speaker; taken as 0x802D ([w2wfp.md](w2wfp.md) 36) | the radio's own | the W2WFP build |
+| 0x8030 | Speaker EQ | enum | W2WFP build: the EQ style of DMR, P25 and NXDN receive audio, 0 Flat, 1 Clear voice, 2 Bright, 3 Bass boost, 4 Warm, 5 Low cut; taken as 0x802D | the radio's own | the W2WFP build |
+| 0x8031 | Mic EQ | enum | W2WFP build: the same styles on DMR, P25 and NXDN transmit audio; taken as 0x802D | the radio's own | the W2WFP build |
 | 0x8022 | Zone scan lists | string | W2WFP build: byte i is zone i's scan list + 1, 0 for a zone that scans its own channels ([w2wfp.md](w2wfp.md) 18.2) | none: codeplug data | the W2WFP build |
 | 0x0100 | Systems | record list | 0x0100-0x01FF: system n's record ([channel-modes.md](channel-modes.md) 7.1) | none (codeplug data) | the system's type built |
 | 0x0200 | System entries | record list | 0x0200-0x02FF: a system's sites, channels and plan rows ([channel-modes.md](channel-modes.md) 7.2) | none | the system's type built |

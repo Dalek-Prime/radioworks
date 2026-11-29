@@ -56,7 +56,7 @@ typedef struct {
 	  "screen=message focus=Full_message", 1, false }, \
 	{ "7 PTT in Full message calls the sender", "msg:9991234," LONG_TEXT " wait:9000 ok 2 ok ok", "ptt", \
 	  "txid=9991234 txpriv=1", 1, false },
-#define TALK_BACK	"ok 7 3 down down down down down down down down down ok long:back quick 7 ctx 3 5 ok "	// on, and A 3 / B 5
+#define TALK_BACK	"ok 7 3 down down down down down down ok long:back quick 7 ctx 3 5 ok "	// on, and A 3 / B 5
 
 static const flow_t flows[] = {
 #if CONFIG_SATELLITE_TLE
@@ -435,7 +435,7 @@ static const flow_t flows[] = {
 #endif
 	{ "S FM broadcast step on a radio with the receiver", "bcast", "ok 7 3 down down down down", "shows=FM_broadcast_step",
 	  7, false },
-	{ "11 dual watch talk back on", "", "ok 7 3 down down down down down down down down down ok", "shows=Dual_watch_talk_back", 13,
+	{ "11 dual watch talk back on", "", "ok 7 3 down down down down down down ok", "shows=Dual_watch_talk_back", 13,
 	  false },
 	{ "11 dual watch talk back: a call on B", TALK_BACK, "tune:b call:9991234,91,g wait:4000", "dual=1 sel=B", 0,
 	  false },
@@ -799,34 +799,40 @@ static const flow_t flows[] = {
 	{ "S Up/Down on Home: talk target", "ok 7 8 down down ok ok long:back", "up", "talk=91 toast=Talking_to", 1,
 	  false },
 	{ "S Up/Down: back to the default", "ok 7 8 down down ok ok long:back up", "down", "talk=3100", 1, false },
-	{ "S hear all by default", "ok 7 3 down down down down down down down ok long:back", "up up", "hearall=1 pos=5", 2, false },
-	{ "S hear all by default: BACK", "ok 7 3 down down down down down down down ok long:back up up", "back", "hearall=0", 1, false },
-	{ "S mic noise reduction off", "", "ok 7 3 down down down down down down ok", "set70=0", 10, false },
+	{ "S hear all by default", "ok 7 3 down down down down ok long:back", "up up", "hearall=1 pos=5", 2, false },
+	{ "S hear all by default: BACK", "ok 7 3 down down down down ok long:back up up", "back", "hearall=0", 1, false },
+	{ "S mic noise reduction off", "", "ok 7 up up ok down down down ok", "set70=0", 9, false },
 	// Mic AGC on: Mic gain (the row above) shows "AGC", is dimmed and says why
-	{ "S mic AGC on", "", "ok 7 3 down down down down down ok", "set71=1 shows=AGC", 9, false },
-	{ "S mic gain while AGC is on", "ok 7 3 down down down down down ok", "up ok", "toast=Mic_AGC_sets set13=5", 2, false },
+	{ "S mic AGC on", "", "ok 7 up up ok down down ok", "set71=1 shows=AGC", 8, false },
+	{ "S mic gain while AGC is on", "ok 7 up up ok down down ok", "up ok", "toast=Mic_AGC_sets set13=5", 2, false },
+	// W2WFP (w2wfp.md 36): Settings > Audio, the group before Advanced: the microphone rows, then EQ and sensitivity
+	{ "S audio group opens", "", "ok 7 up up ok", "screen=group shows=Mic_sensitivity shows=Medium", 5, false },
+#if CONFIG_W2_AUDIO
+	{ "S audio: EQ and receive sensitivity rows", "", "ok 7 up up ok down down down down down down",
+	  "screen=group focus=Receive_sensitivity", 11, false },
+#endif
 	{ "S message tone", "", "msg:9991234,Hi", "beep=2", 0, false },
-	// Settings > Signaling tones (the group before Advanced): six outputs, then a row per event that opens its steps
+	// Settings > Signaling tones (the group before Audio and Advanced): six outputs, then a row per event that opens its steps
 	// (screen sig-chain). Start 1 is set100 (Hz) and set130 (ms), step 2 set101 and set131. A step: OK, the frequency,
 	// OK, the length, OK; a value off the 10 steps or past the range is refused with what fits
-	{ "S signaling tones group opens", "", "ok 7 up up ok down down down down down down",
-	  "screen=group shows=Start_steps", 11, false },
+	{ "S signaling tones group opens", "", "ok 7 up up up ok down down down down down down",
+	  "screen=group shows=Start_steps", 12, false },
 	// An action row's id is a number of its own: with Mic AGC on, "Idle steps" (id 13) must not show Mic gain's "AGC"
-	{ "S signaling tones with Mic AGC on: no AGC on the steps rows", "ok 7 3 down down down down down ok back back back back",
-	  "ok 7 up up ok down down down down down down down down", "screen=group shows=Idle_steps hides=AGC", 14, false },
-	{ "S signaling tones: a chain's steps open", "ok 7 up up ok down down down down down down", "ok",
+	{ "S signaling tones with Mic AGC on: no AGC on the steps rows", "ok 7 up up up ok down down ok back back back back",
+	  "ok 7 up up up ok down down down down down down down down", "screen=group shows=Idle_steps hides=AGC", 15, false },
+	{ "S signaling tones: a chain's steps open", "ok 7 up up up ok down down down down down down", "ok",
 	  "screen=sig-chain shows=Step_1", 1, false },
-	{ "S signaling tones: a step typed and saved", "ok 7 up up ok down down down down down down ok down",
+	{ "S signaling tones: a step typed and saved", "ok 7 up up up ok down down down down down down ok down",
 	  "ok 1 5 7 0 ok 4 0 ok", "set101=1570 set131=40 shows=1570_Hz__40_ms", 9, false },
-	{ "S signaling tones: BACK from the steps goes to the group", "ok 7 up up ok down down down down down down ok",
+	{ "S signaling tones: BACK from the steps goes to the group", "ok 7 up up up ok down down down down down down ok",
 	  "ok 1 5 7 0 ok 4 0 ok back", "set100=1570 set130=40 screen=group", 10, false },
-	{ "S signaling tones: a new step starts at 40 ms", "ok 7 up up ok down down down down down down ok down down",
+	{ "S signaling tones: a new step starts at 40 ms", "ok 7 up up up ok down down down down down down ok down down",
 	  "ok 0 ok 0 ok ok 9 5 0 ok ok", "set102=950 set132=40", 12, false },
-	{ "S signaling tones: BACK leaves the step as it was", "ok 7 up up ok down down down down down down ok",
+	{ "S signaling tones: BACK leaves the step as it was", "ok 7 up up up ok down down down down down down ok",
 	  "ok 1 5 7 0 ok 4 0 ok ok 1 2 3 back", "set100=1570 screen=sig-chain", 15, false },
-	{ "S signaling tones: a value off the steps is refused", "ok 7 up up ok down down down down down down ok down down down",
+	{ "S signaling tones: a value off the steps is refused", "ok 7 up up up ok down down down down down down ok down down down",
 	  "ok 4 5 ok", "set103=0 toast=Not_changed screen=sig-chain", 4, false },
-	{ "S signaling tones: Up and Down step the value", "ok 7 up up ok down down down down down down ok down down down down",
+	{ "S signaling tones: Up and Down step the value", "ok 7 up up up ok down down down down down down ok down down down down",
 	  "ok 5 0 0 up up ok 6 0 down ok", "set104=520 set134=50", 12, false },
 	// The own DMR ID (Settings > My radio, set76, the codeplug's): digits type it, OK saves, BACK takes the last digit
 	// back and with none typed leaves it; 0 is refused
@@ -1487,7 +1493,7 @@ static const flow_t flows_f[] = {
 	  "writes=1 toast=Saved_channel_3", 1, true },
 #endif
 	// No programmable keys: the Keys group ends at its three general rows (ui.md 3.1)
-	{ "F no key rows without keys", "ok up ok up up up up up ok", "down down down", "focus=Long hides=Key_1", 3, false },
+	{ "F no key rows without keys", "ok up ok up up up up up up ok", "down down down", "focus=Long hides=Key_1", 3, false },
 #if CONFIG_ZONE_EDIT
 	// No CONTEXT: long OK opens a zone's list in Zones and Channel actions in the list (information-architecture 7.5)
 	{ "F 23 move the channel in use down", "", "ok down down down down ok long:ok long:ok down ok",

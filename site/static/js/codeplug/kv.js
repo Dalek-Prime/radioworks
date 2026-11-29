@@ -43,6 +43,12 @@ export const KEYS = [
 	{ name: "displayMode", key: 0x802A, type: "enum", size: 1, min: 0, max: 1 },
 	{ name: "utcOffset", key: 0x802B, type: "int", size: 1, min: -12, max: 14 },
 	{ name: "styleExtras", key: 0x802C, type: "enum", size: 1, min: 0, max: 7 },
+	// W2WFP audio (w2wfp.md 36)
+	{ name: "micSens", key: 0x802D, type: "enum", size: 1, min: 0, max: 2 },
+	{ name: "micGain", key: 0x802E, type: "uint", size: 1, min: 0, max: 10 },
+	{ name: "rxSens", key: 0x802F, type: "enum", size: 1, min: 0, max: 3 },
+	{ name: "eqRx", key: 0x8030, type: "enum", size: 1, min: 0, max: 5 },
+	{ name: "eqTx", key: 0x8031, type: "enum", size: 1, min: 0, max: 5 },
 	// Retired (update 19): the NXDN FM path test (w2wfp.md 14). Read as absent, deleted on the next write
 	{ name: "nxdnFm", key: 0x800C, type: "enum", size: 1, min: 0, max: 7, retired: true },
 	{ name: "nxdnFmAmp", key: 0x800D, type: "uint", size: 2, min: 0, max: 8000, retired: true },

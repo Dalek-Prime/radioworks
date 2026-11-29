@@ -253,7 +253,9 @@ typedef struct {
 	// copy 60 bytes
 	uint8_t sig_dmr[3];
 	uint8_t sig_fm[3];
-	uint8_t reserved11[2];		// 0
+	// W2WFP audio (w2wfp.md 36; was reserved11, so an older record reads Medium, Normal and Flat): w2_audio[0] bits 0-1
+	// Mic sensitivity, 2-3 Receive sensitivity, 4-6 the speaker's EQ style; w2_audio[1] bits 0-2 the microphone's
+	uint8_t w2_audio[2];
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size

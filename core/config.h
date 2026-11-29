@@ -252,6 +252,10 @@
 #ifndef CONFIG_W2_STYLES
 #define CONFIG_W2_STYLES		0
 #endif
+// W2WFP audio: EQ styles and the receive sensitivity gate (docs/spec/w2wfp.md 36): off unless a board turns it on
+#ifndef CONFIG_W2_AUDIO
+#define CONFIG_W2_AUDIO		0
+#endif
 #ifndef CONFIG_ZONE_EDIT
 #define CONFIG_ZONE_EDIT		CONFIG_CHANNEL_EDIT
 #endif

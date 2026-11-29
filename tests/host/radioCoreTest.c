@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "board.h"
+#include "radio/voice_audio.h"
 #include "radio/radio_sm.h"
 #include "codeplug/codeplug_modes.h"
 #if CONFIG_APRS
@@ -2041,6 +2042,7 @@ static void test_dmr_rx(void)
 	CHECK(d->call.src == 9991234 && d->call.dst == 201 && d->call.group && strcmp(d->call.dst_name, "Main Ops") == 0);
 	CHECK(strcmp(d->call.src_name, "Joe") == 0);	// a private contact in the listen list
 	CHECK(d->rssi_dbm == -85);
+	CHECK(sm.rxs_call && sm.rxs_open);	// W2WFP: receive sensitivity Normal plays every call (w2wfp.md 36)
 	CHECK(hw.led[LED_GREEN] && !hw.audio);		// FM speaker path stays off: DMR voice is PCM
 	CHECK(aud.started);
 	ambe_voice_stats_t vs;
@@ -2054,6 +2056,28 @@ static void test_dmr_rx(void)
 	CHECK(sm.view.state == RS_IDLE && d->state == RDMR_IDLE && !hw.led[LED_GREEN]);
 	CHECK(d->last_ms != 0 && d->last.src == 9991234 && d->last.dst == 201 && sm.view.last_rx_ms != 0);
 	CHECK(!d->reply_active);	// the talk target's own talkgroup: no reply window
+	CHECK(!sm.rxs_call && sm.rxs_open);
+
+	// W2WFP (w2wfp.md 36): receive sensitivity Local, a call at -110 dBm: shown, its voice gated to silence; one at
+	// -85 dBm plays
+	radio_settings_t rset = sm.set;
+	rset.rx_sens = RX_SENS_LOCAL;
+	radio_sm_set_settings(&sm, &rset, now);
+	burst_rssi = -110;
+	hear_call(true, 201, 9991234, 2, 1, false);
+	CHECK(d->state == RDMR_RX && sm.rxs_call && sm.rxs_decided && !sm.rxs_open);
+	burst_lc((uint8_t[9]){ 0 }, 2, true);
+	burst_lc(lc, 2, true);
+	run(100);
+	CHECK(d->state == RDMR_IDLE && !sm.rxs_call && sm.rxs_open);
+	burst_rssi = -85;
+	hear_call(true, 201, 9991234, 2, 1, false);
+	CHECK(d->state == RDMR_RX && sm.rxs_call && sm.rxs_open);
+	burst_lc((uint8_t[9]){ 0 }, 2, true);
+	burst_lc(lc, 2, true);
+	run(100);
+	rset.rx_sens = RX_SENS_NORMAL;
+	radio_sm_set_settings(&sm, &rset, now);
 
 	// TG 9 (in the listen list) opens the reply window to TG 9; BACK (RREQ_REPLY_CANCEL) ends it
 	hear_call(true, 9, 9995555, 2, 1, true);

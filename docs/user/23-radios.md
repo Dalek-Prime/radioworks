@@ -630,7 +630,7 @@ the same way: switch off, hold **PTT** and **SK1**, switch on, then `tools/seria
 the programming cable. The cable's plug switches the internal speaker and the microphone off; unplug it to hear the
 radio or to talk.
 
-Settings > Talk & listen > Mic gain sets the microphone level for FM and DMR on this radio.
+Settings > Audio > Mic gain sets the microphone level for FM and DMR on this radio.
 
 `rfoundry flash IMAGE --board dm1801pro` does the same over the cable, and picks the way in by itself:
 

@@ -51,6 +51,12 @@
 #define CODEPLUG_KEY_W2_MODE	0x802Au	// enum: W2WFP Bright mode / Dark mode, 0 bright (the light theme), 1 dark (absent: the radio's)
 #define CODEPLUG_KEY_W2_UTC_OFF	0x802Bu	// int: W2WFP the clock's hours from UTC, -12..14 (absent: 0)
 #define CODEPLUG_KEY_W2_STYLE_EXTRA	0x802Cu	// enum: W2WFP style extras, bit 0 Modern's LAST line, 1 its protocol line, 2 Tactical simple's LAST line
+// W2WFP audio (w2wfp.md 36), each taken when it changes from the value last seen (absent: the radio's own setting)
+#define CODEPLUG_KEY_W2_MIC_SENS	0x802Du	// enum: Mic sensitivity, 0 Medium, 1 Low, 2 High
+#define CODEPLUG_KEY_W2_MIC_GAIN	0x802Eu	// uint: Mic gain, 0..10 (5 = the board's level)
+#define CODEPLUG_KEY_W2_RX_SENS		0x802Fu	// enum: Receive sensitivity, 0 Normal, 1 Medium, 2 Low, 3 Local
+#define CODEPLUG_KEY_W2_EQ_RX		0x8030u	// enum: the speaker's EQ style, VOICE_EQ_* 0..5
+#define CODEPLUG_KEY_W2_EQ_TX		0x8031u	// enum: the microphone's EQ style, the same
 #define CODEPLUG_KEY_W2_CONTACT_SYS	0x8028u	// bytes: W2WFP contact n's trunked system, byte n-1: the system's number (1-255), 0 none
 #define CODEPLUG_KEY_W2_ZONE_SCAN	0x8022u	// bytes: byte i is zone i's scan list + 1 (0: the zone's own channels)
 #define CODEPLUG_KEY_W2_BW	0x800Eu	// bytes: the editor's per-system analog bandwidth (w2wfp.md 15), the radio doesn't read it

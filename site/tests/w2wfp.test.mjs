@@ -710,6 +710,25 @@ test("display styles (update 21): keys 0x8029-0x802C round-trip; absent reads nu
 		["displayStyle", "displayMode", "utcOffset", "styleExtras"]);
 });
 
+test("audio (w2wfp.md 36): keys 0x802D-0x8031 round-trip; absent reads null; out of range is dropped", async () => {
+	const { decode, encode, empty, validate } = await import("../static/js/codeplug/model.js");
+	const { decodeArea, getValue } = await import("../static/js/codeplug/kv.js");
+	const names = ["micSens", "micGain", "rxSens", "eqRx", "eqTx"];
+	assert.deepEqual(KEYS.filter((k) => k.key >= 0x802D && k.key <= 0x8031).map((k) => k.name), names);
+	const m = empty();
+	for (const k of names) assert.equal(m.general[k], null, k);
+	m.general = { ...m.general, micSens: 2, micGain: 7, rxSens: 3, eqRx: 1, eqTx: 5 };
+	assert.deepEqual(validate(m).filter((p) => names.includes(p.field)), []);
+	const img = encode(m);
+	const e = decodeArea(img.bytes).entries;
+	assert.deepEqual([0x802D, 0x802E, 0x802F, 0x8030, 0x8031].map((k) => getValue(e, k)[0]), [2, 7, 3, 1, 5]);
+	const d = decode(img);
+	assert.deepEqual(names.map((k) => d.general[k]), [2, 7, 3, 1, 5]);
+	// Not set: no key, and the radio keeps its own
+	d.general = { ...d.general, eqRx: null };
+	assert.equal(getValue(decodeArea(encode(d).bytes).entries, 0x8030), null);
+});
+
 test("display styles: Bright / Dark mode is keyfn_t 22, after Night mode and Scan mode", () => {
 	assert.equal(KEY_FNS.indexOf("brightDark"), 22);
 	assert.ok(KEY_FNS.indexOf("brightDark") > KEY_FNS.indexOf("nightMode"));

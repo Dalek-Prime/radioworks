@@ -32,6 +32,8 @@ import "./parts.js";
 import * as diag from "../diag.js";
 import { initReporting, reportedLine } from "../report.js";
 import { updateFor } from "../flasher/version.js";
+// W2WFP audio (w2wfp.md 36): the EQ styles in the radio's order (VOICE_EQ_*)
+const EQ_STYLES = ["flat", "clear", "bright", "bass", "warm", "lowcut"];
 
 // W2WFP: no Channels tab; channels are edited in their systems (System/Channel)
 const TABS = ["radio", "w2pers", "w2zone", "w2scan", "zones", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "iddb", "problems"];
@@ -639,6 +641,26 @@ function radioTab() {
 					// (2, once "screen and tone", is on: the radio plays no tone; w2wfp.md 31)
 					enumSel("talkConfirm", [[1, t("editor.general.on")], [0, t("editor.general.off")]]),
 					h("span", { class: "small muted" }, t("editor.w2.talk_confirm_help")))),
+			// W2WFP audio (w2wfp.md 36): the radio's Settings > Audio. Each is taken by the radio when it changes from
+			// what the codeplug said before; Not set leaves the radio's own
+			h("h3", {}, t("editor.w2.audio_title")),
+			h("p", { class: "small muted" }, t("editor.w2.audio_help")),
+			h("div", { class: "form-grid ed-radio-form" },
+				h("div", { class: "form-row" }, h("label", { for: "g-micSens" }, t("editor.w2.mic_sens")),
+					enumSel("micSens", [[1, t("editor.w2.low")], [0, t("editor.w2.medium")], [2, t("editor.w2.high")]]),
+					h("span", { class: "small muted" }, t("editor.w2.mic_sens_help"))),
+				h("div", { class: "form-row" }, h("label", { for: "g-micGain" }, t("editor.w2.mic_gain")),
+					enumSel("micGain", Array.from({ length: 11 }, (_, i) => [i, i === 5 ? "5 (" + t("editor.w2.mic_gain_unity") + ")" : String(i)])),
+					h("span", { class: "small muted" }, t("editor.w2.mic_gain_help"))),
+				h("div", { class: "form-row" }, h("label", { for: "g-eqTx" }, t("editor.w2.eq_tx")),
+					enumSel("eqTx", EQ_STYLES.map((k, i) => [i, t("editor.w2.eq_" + k)])),
+					h("span", { class: "small muted" }, t("editor.w2.eq_tx_help"))),
+				h("div", { class: "form-row" }, h("label", { for: "g-eqRx" }, t("editor.w2.eq_rx")),
+					enumSel("eqRx", EQ_STYLES.map((k, i) => [i, t("editor.w2.eq_" + k)])),
+					h("span", { class: "small muted" }, t("editor.w2.eq_rx_help"))),
+				h("div", { class: "form-row" }, h("label", { for: "g-rxSens" }, t("editor.w2.rx_sens")),
+					enumSel("rxSens", [[0, t("editor.w2.normal")], [1, t("editor.w2.medium")], [2, t("editor.w2.low")], [3, t("editor.w2.local")]]),
+					h("span", { class: "small muted" }, t("editor.w2.rx_sens_help")))),
 		];
 	};
 	const parts = [

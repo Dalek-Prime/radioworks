@@ -825,3 +825,77 @@ The site (GitHub Pages, and the CPS, which wraps it) is RadioWorks':
   screenshots, tools) are still built and linked from the docs.
 - **Name**: the site's text says RadioWorks where it named the product (every language). The footer says "RadioWorks
   is MIT licensed, built on RadioFoundry"; RadioFoundry's community card is replaced by Ko-fi's.
+
+## 36. Audio: mic and receive sensitivity, EQ styles
+
+From user feedback: Mic sensitivity, Receive sensitivity and EQ, on the radio (Settings > Audio) and in the Codeplug
+Editor (Radio tab, Audio). The EQ and the receive sensitivity gate are behind `CONFIG_W2_AUDIO` (on in the W2WFP build;
+[build-config.md](../build-config.md)); Mic sensitivity is always built.
+
+### 36.1 Settings > Audio
+
+A settings group of its own, before Advanced (which stays last, so the groups before it keep their keys). Mic gain, Mic
+AGC and Mic noise reduction moved here from Talk & listen.
+
+| Row | Values | Stored (`settings_t`) |
+|---|---|---|
+| Mic sensitivity | Low, Medium, High | `w2_audio[0]` bits 0-1: 0 Medium, 1 Low, 2 High |
+| Mic gain | 0-10 | `mic_gain` (as before) |
+| Mic AGC, Mic noise reduction | on / off | `accent` bits 6-7 (as before) |
+| Mic EQ | Flat, Clear voice, Bright, Bass boost, Warm, Low cut | `w2_audio[1]` bits 0-2 |
+| Speaker EQ | the same | `w2_audio[0]` bits 4-6 |
+| Receive sensitivity | Normal, Medium, Low, Local | `w2_audio[0]` bits 2-3 |
+
+`w2_audio` was `reserved11`: an older record reads Medium, Normal and Flat, so a radio behaves as before until set.
+
+### 36.2 Mic sensitivity and Mic gain
+
+The microphone level in dB is Mic gain's offset (2 dB a step around 5, -10..+10) plus Mic sensitivity's (Low -6, High
++6): -16..+16 dB (`radio/mic_gain.c`). A board with `hal_radio_t.mic_gain` gets the sum; otherwise the DMR / NXDN and
+P25 voice paths scale the microphone samples by it, with saturation, before the vocoder (`ambeVoiceSetMicGainDb`,
+`p25VoiceSetMicGainDb`). Medium sends the step as before. With Mic AGC on, the step is 5 as before; the sensitivity
+still adds. On a board without the hook, FM's microphone level is the chip's and doesn't change.
+
+### 36.3 EQ styles
+
+Two shelving filters at 8 kHz, a low shelf at 400 Hz and a high shelf at 2 kHz (the RBJ cookbook's, slope 1), in
+fixed point (Q12 coefficients, direct form I, 16-bit state; `radio/voice_audio.c`). A style is a pair of shelf gains:
+
+| Style | Lows | Highs | For |
+|---|---|---|---|
+| Flat | 0 | 0 | the voice as decoded (no filter runs) |
+| Clear voice | -4 dB | +4 dB | speech over noise: a truck, a fire scene |
+| Bright | 0 | +6 dB | a muffled speaker or a hard of hearing listener |
+| Bass boost | +6 dB | 0 | a fuller sound in a quiet room |
+| Warm | +3 dB | -3 dB | harsh or hissy audio |
+| Low cut | -8 dB | 0 | hum, wind, engine rumble |
+
+Speaker EQ runs on each 20 ms block the DMR / NXDN (`ambeVoice`) and P25 (`p25Voice`) decoders give the speaker, before
+the tone mixer, so beeps keep their sound. Mic EQ runs on the microphone block after the gain, before the vocoder.
+Boosts saturate rather than wrap. FM audio stays inside the radio's chip and is not changed (a later step: FM through
+the processor).
+
+### 36.4 Receive sensitivity
+
+The weakest signal that opens the speaker: Normal (no limit, as before), Medium (-115 dBm), Low (-107 dBm), Local
+(-97 dBm), roughly S2, S4 and S7 (`rx_sens_floor_dbm`; `radio_settings_t.rx_sens`).
+
+- **FM**: with the squelch set (not 0), a carrier under the level doesn't open it. Once open, the squelch's own hold
+  decides when it closes, so a fade doesn't chop a call.
+- **DMR, P25, NXDN**: a call is judged by its level when it starts to play (`rx_sens_gate`). Under the level, its voice
+  plays as silence to the end of the call (`voice_audio_gate`); the screen and the green LED still show it. A DMR
+  call's level at its start is the last call's, held, so with a level set its voice waits as silence until the level
+  moves or `RADIO_RX_SENS_WAIT_MS` (400 ms) passes. P25 and NXDN use the receiver's level of the moment.
+- It is a squelch on signal strength, not an attenuator: a strong signal nearby still desenses the receiver as before.
+
+### 36.5 The Codeplug Editor
+
+Radio tab, Audio: the five settings, keys 0x802D-0x8031 ([codeplug-settings.md](codeplug-settings.md)). Not set leaves
+the radio's own. The radio sets them too, so a codeplug value is taken only when it changes from the one last seen (as
+the display mode, 30): the load at power up only notes it, and a change made on the radio outlives a power cycle and a
+write of the same codeplug. Mic AGC and noise reduction stay radio settings.
+
+Tests: `tests/host/voiceAudioTest.c` (each style's gain at 150 Hz, 1 kHz and 3.4 kHz on both paths, saturation, the
+gate, the floors), `micGainTest.c` (sensitivity plus gain), `radioFeaturesTest.c` test_rx_sens (FM),
+`radioCoreTest.c` test_dmr_rx (a weak and a strong DMR call with Local), `uiFlowTest.c` (the Audio group),
+`site/tests/w2wfp.test.mjs` (the keys round-trip).

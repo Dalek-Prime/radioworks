@@ -2,6 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // Microphone gain (mic_gain.h; docs/spec/radio-features.md 3.6)
 #include "radio/mic_gain.h"
+#include "radio/voice_audio.h"
 #if CONFIG_DMR
 #include "dmr/ambe/ambeVoice.h"
 #endif
@@ -10,6 +11,38 @@
 #endif
 
 static volatile uint8_t mic_step = MIC_GAIN_UNITY;
+static volatile uint8_t mic_sens = MIC_SENS_MEDIUM;
+
+// The step and the sensitivity to the board's gain or the voice paths' scaling. Sensitivity Medium sends the step as
+// it always went, so a radio that never sets it behaves as before
+static void apply(void)
+{
+	uint8_t step = mic_step;
+	int db = mic_gain_offset_db(step) + mic_sens_db(mic_sens);
+	bool hw = mic_gain_on_board();
+	if (hw) {
+		board.radio->mic_gain((int8_t)db);
+	}
+	// With the board's gain the samples stay as they are: scaling them too would count the step twice
+#if CONFIG_DMR
+	if (hw) {
+		ambeVoiceSetMicGain((uint8_t)MIC_GAIN_UNITY);
+	} else if (mic_sens == MIC_SENS_MEDIUM) {
+		ambeVoiceSetMicGain(step);
+	} else {
+		ambeVoiceSetMicGainDb((int8_t)db);
+	}
+#endif
+#if CONFIG_P25 && CONFIG_IMBE
+	if (hw) {
+		p25VoiceSetMicGain((uint8_t)MIC_GAIN_UNITY);
+	} else if (mic_sens == MIC_SENS_MEDIUM) {
+		p25VoiceSetMicGain(step);
+	} else {
+		p25VoiceSetMicGainDb((int8_t)db);
+	}
+#endif
+}
 
 void radio_set_mic_gain(uint8_t step)
 {
@@ -17,17 +50,18 @@ void radio_set_mic_gain(uint8_t step)
 		step = MIC_GAIN_STEPS;
 	}
 	mic_step = step;
-	bool hw = mic_gain_on_board();
-	if (hw) {
-		board.radio->mic_gain(mic_gain_offset_db(step));
-	}
-#if CONFIG_DMR
-	// With the board's gain the samples stay as they are: scaling them too would count the step twice
-	ambeVoiceSetMicGain(hw ? (uint8_t)MIC_GAIN_UNITY : step);
-#endif
-#if CONFIG_P25 && CONFIG_IMBE
-	p25VoiceSetMicGain(hw ? (uint8_t)MIC_GAIN_UNITY : step);
-#endif
+	apply();
+}
+
+void radio_set_mic_sens(uint8_t sens)
+{
+	mic_sens = sens <= MIC_SENS_HIGH ? sens : MIC_SENS_MEDIUM;
+	apply();
+}
+
+uint8_t radio_mic_sens(void)
+{
+	return mic_sens;
 }
 
 uint8_t radio_mic_gain(void)

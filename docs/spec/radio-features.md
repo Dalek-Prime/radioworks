@@ -326,7 +326,7 @@ Squelch level 0 (always open) and the APRS hold (`RADIO_SQL_CLOSE_POLLS_APRS`) k
 
 ### 3.6 Mic gain
 
-Settings > Talk & listen > Mic gain: a step 0-10, 2 dB a step, 5 = the board's own levels (`core/radio/mic_gain.c`).
+Settings > Audio > Mic gain (Talk & listen before the W2WFP Audio group, [w2wfp.md](w2wfp.md) 36): a step 0-10, 2 dB a step, 5 = the board's own levels (`core/radio/mic_gain.c`); in the W2WFP build Mic sensitivity adds -6, 0 or +6 dB.
 The UI stores it (`settings_t.mic_gain`) and applies it at start-up and on each change with `radio_set_mic_gain()`;
 the debug link's SETTING op 29 sets it in RAM only.
 
