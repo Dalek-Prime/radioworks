@@ -156,6 +156,9 @@ uint32_t scan_next_hz(const scan_t *s, uint32_t hz, uint32_t step);
 
 // Leave this stop out until the scan ends. False if it was already left out or the list is full
 bool scan_nuisance_pos(scan_t *s, uint16_t pos);
+// W2WFP (w2wfp.md 18.3): a stop the radio can't tune (a list's entry no zone holds) left out until the scan ends, not
+// counted as a nuisance skip. False if it was already left out
+bool scan_drop_pos(scan_t *s, uint16_t pos);
 bool scan_nuisance_hz(scan_t *s, uint32_t hz);
 bool scan_pos_skipped(const scan_t *s, uint16_t pos);
 

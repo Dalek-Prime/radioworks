@@ -1589,6 +1589,28 @@ static void test_scan_list(void)
 	hw.sig[0].hz = 0;
 	run(2500);
 	req(RREQ_SCAN, RSCAN_CANCEL);
+
+	// W2WFP: a list entry that no zone holds (ch 8: zone Z2 is gone) is passed over; it ended the scan when the
+	// sweep reached it
+	const uint16_t orphan[] = { 5, 8, 2 };
+	kv_scanlist(0, orphan, 3, 0, 0, 0, 0, SCAN_REVERT_SELECTED, 150, 0, 0, 0, "Orphan");
+	kv_zone_scan[0] = 1;
+	req(RREQ_SCAN, RSCAN_ZONE);
+	CHECK(sm.view.scan == SCAN_ZONE);
+	bool on8 = false;
+	int moves = 0;
+	uint16_t last = sm.view.channel_number;
+	for (int i = 0; i < 200 && moves < 4; i++) {
+		run(25);
+		CHECK(sm.view.scan == SCAN_ZONE);
+		on8 = on8 || sm.view.channel_number == 8;
+		if (sm.view.channel_number != last) {
+			last = sm.view.channel_number;
+			moves++;
+		}
+	}
+	CHECK(moves == 4 && !on8 && sm.view.scan == SCAN_ZONE && sm.scan.skipped == 0);
+	req(RREQ_SCAN, RSCAN_CANCEL);
 	kv_zone_scan[0] = 0;
 }
 

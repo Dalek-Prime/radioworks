@@ -2411,6 +2411,7 @@
  "editor.problem.scan_empty": "The scan list has no channels.",
  "editor.problem.scan_priority": "The priority channel is not in the scan list, so the scan never checks it.",
  "editor.problem.scan_gone": "The scan list refers to channel {number}, which is not stored.",
+ "editor.problem.scan_no_zone": "Channel {name} is in the scan list but in no zone, so the radio skips it. Add it to a zone to scan it.",
  "editor.problem.scan_list_gone": "The zone names a scan list that is not stored: it scans its own channels.",
  "editor.problem.bad_dtmf": "The DTMF code may hold only 0-9, A-D, * and #, up to 16 digits.",
  "editor.problem.settings_area_newer": "The codeplug's settings area has a newer format than this editor knows. The ARS server and IP gateway are not saved.",

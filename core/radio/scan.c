@@ -191,6 +191,15 @@ bool scan_nuisance_pos(scan_t *s, uint16_t pos)
 	return true;
 }
 
+bool scan_drop_pos(scan_t *s, uint16_t pos)
+{
+	if (pos >= CODEPLUG_ZONE_MAX || scan_pos_skipped(s, pos)) {
+		return false;
+	}
+	s->skip[pos / 8] |= (uint8_t)(1u << (pos % 8));
+	return true;
+}
+
 bool scan_nuisance_hz(scan_t *s, uint32_t hz)
 {
 	for (uint8_t i = 0; i < SCAN_VFO_NUISANCE_MAX; i++) {

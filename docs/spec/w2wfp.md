@@ -428,6 +428,10 @@ another zone, CANCEL and a nuisance skip work as they do inside a zone.
   radio's, so a codeplug still scans the way its owner set the radio up.
 - FM, DMR, P25 conventional and NXDN channels mix in one list as they do in a zone ([radio-features.md](radio-features.md)
   2); parked and P25 trunked channels stay out.
+- An entry that no zone holds can't be tuned (the radio tunes a channel by its zone position): the sweep passes it over
+  for the rest of the scan (`scan_drop_pos`), without counting it as a nuisance skip. Until 2026-11-29 the first sweep
+  that reached it ended the scan at once, so a list scan seemed not to start. The Codeplug Editor warns of such an
+  entry (`scan_no_zone`).
 
 ### 18.4 The look-back check
 

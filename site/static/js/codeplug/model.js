@@ -407,6 +407,12 @@ export function validate(m, { bands = null, features = null } = {}) {
 		if (!l.channels.length) err("scanLists", l, "channels", "scan_empty");
 		if (l.channels.length > SCAN_CHANNELS_MAX) err("scanLists", l, "channels", "too_many", { max: SCAN_CHANNELS_MAX, count: l.channels.length });
 		for (const c of l.channels) if (typeof c === "number") err("scanLists", l, "channels", "scan_gone", { number: c });
+		// W2WFP (w2wfp.md 18.3): the radio tunes a stop by its zone, so a channel no zone holds is passed over
+		for (const c of l.channels) {
+			if (typeof c !== "number" && !m.zones.some((z) => z.channels.includes(c))) {
+				warn("scanLists", l, "channels", "scan_no_zone", { name: c.name });
+			}
+		}
 		for (const [field, p] of [["p1", l.p1], ["p2", l.p2]]) {
 			if (!p || p.kind === "none" || p.kind === undefined) continue;
 			if (p.kind !== "channel") continue;	// the selected channel: whatever the radio is on

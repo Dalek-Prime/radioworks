@@ -344,6 +344,12 @@ test("scan lists: an empty list, a channel deleted from the codeplug and a prior
 	// a channel number the codeplug doesn't store is kept and named, not dropped
 	bad.channels = [99];
 	assert.deepEqual(of().filter((p) => p[0] === "Bad"), [["Bad", "channels", "scan_gone"]]);
+	// a stored channel that no zone holds: the radio passes it over, so a warning
+	const c = newChannel({ number: 3, name: "C" });
+	m.channels.push(c);
+	bad.channels = [a, c];
+	assert.deepEqual(of().filter((p) => p[0] === "Bad"), [["Bad", "channels", "scan_no_zone"]]);
+	bad.channels = [99];
 	// a zone whose list was deleted
 	m.scanLists = [none];
 	const zones = validate(m).filter((p) => p.table === "zones").map((p) => [p.item.name, p.field, p.code]);

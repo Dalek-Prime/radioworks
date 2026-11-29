@@ -5306,10 +5306,21 @@ static bool scan_step(radio_sm_t *sm, uint32_t now_ms)
 		vfo_set_hz(sm, hz);
 		tune(sm, now_ms);
 	} else {
-		int pos = scan_next_pos(sc, scan_count(sm), scan_usable, sm);
-		if (pos < 0 || !scan_tune_pos(sm, (uint16_t)pos, now_ms)) {
-			scan_stop(sm, false, now_ms);
-			return false;
+		// W2WFP (w2wfp.md 18.3): a stop that won't tune (a scan list's entry that no zone holds) is passed over for the
+		// rest of the scan; it ended the scan at once, on the first sweep that reached it
+		for (;;) {
+			int pos = scan_next_pos(sc, scan_count(sm), scan_usable, sm);
+			if (pos < 0) {
+				scan_stop(sm, false, now_ms);
+				return false;
+			}
+			if (scan_tune_pos(sm, (uint16_t)pos, now_ms)) {
+				break;
+			}
+			if (!scan_drop_pos(sc, (uint16_t)pos)) {
+				scan_stop(sm, false, now_ms);
+				return false;
+			}
 		}
 		scan_publish(sm);
 		return true;
