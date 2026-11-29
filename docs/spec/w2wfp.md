@@ -807,3 +807,17 @@ radio's About page (`W2_SUPPORT_URL`), every CPS page's header and footer (`SUPP
 `site/rfoundrysite/build.py`), GitHub's Sponsor button (`.github/FUNDING.yml`) and the issue chooser. The site's links
 point at `github.com/w2wfp/radioworks` (`site/build.py` DEFAULT_REPO). The public repository's `main` branch and its
 tags also publish the site, firmware included, on GitHub Pages (the workflow's `pages` job).
+
+## 35. The web site as RadioWorks'
+
+The site (GitHub Pages, and the CPS, which wraps it) is RadioWorks':
+
+- **Home** (`site/templates/home.html`, `w2home.*` strings): the lockup, what RadioWorks is, Download for Windows (the
+  latest release), Install in your browser, Ko-fi; the three styles' screens (`site/static/img/w2wfp`); what it does;
+  four steps to start and how to update; a Ko-fi card with the next goal; good to know (the radio, the codec, amateur
+  use, RadioFoundry's credit). The hero's radio drawing shows a RadioWorks screen (`hero-screen.png`, `W2_RADIO` in
+  `site/rfoundrysite/build.py`).
+- **Navigation**: Download (the latest release), Install, Codeplug, Docs, Features, Support. The other pages (radios,
+  screenshots, tools) are still built and linked from the docs.
+- **Name**: the site's text says RadioWorks where it named the product (every language). The footer says "RadioWorks
+  is MIT licensed, built on RadioFoundry"; RadioFoundry's community card is replaced by Ko-fi's.

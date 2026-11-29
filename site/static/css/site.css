@@ -771,3 +771,17 @@ abbr.gl:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bo
 .w2-rr-sys p { margin: 0.2rem 0; }
 .w2-rr-sys p.notice { margin: 0.4rem 0; }
 .ed-adv { margin-left: auto; align-self: center; display: inline-flex; gap: 4px; align-items: center; }
+
+/* W2WFP RadioWorks home page (docs/spec/w2wfp.md 35) */
+.w2-lockup { display: block; max-width: 100%; height: auto; border-radius: 10px; margin-bottom: var(--space-3); }
+.btn-kofi { background: #D4A536; border-color: #D4A536; color: #13203A; font-weight: 700; }
+.btn-kofi:hover { filter: brightness(1.08); color: #13203A; }
+.w2-shots { display: flex; gap: var(--space-4); overflow-x: auto; padding-bottom: var(--space-2); scroll-snap-type: x mandatory; }
+.w2-shots figure { margin: 0; flex: 0 0 auto; text-align: center; scroll-snap-align: start; }
+.w2-shots img { width: 180px; height: auto; border-radius: 8px; border: 1px solid var(--border); image-rendering: pixelated; }
+.w2-shots figcaption { font-size: .85rem; color: var(--muted); margin-top: 6px; max-width: 180px; }
+.w2-features { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.w2-steps { font-size: 1.05rem; line-height: 1.6; padding-left: 1.4em; }
+.w2-steps li { margin-bottom: var(--space-2); }
+.w2-kofi { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; border-color: #D4A536; }
+.w2-kofi h2 { margin-top: 0; }

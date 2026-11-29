@@ -53,6 +53,7 @@ SITE_URL = "https://radiofoundry.org/"
 COMMUNITY_URL = "https://www.facebook.com/groups/radiofoundry/"
 # W2WFP (docs/spec/w2wfp.md 34): where to support the project, on every page
 SUPPORT_URL = "https://ko-fi.com/w2wfp"
+W2_RADIO = "dm32"	# the radio RadioWorks ships for (its drawing on the home page)
 BOARD_ORDER = {"supported": 0, "testing": 1, "in_progress": 2, "planned": 3}
 # a radio page's documentation links (board.toml [docs]), in this order
 DOC_ORDER = ("hardware", "install", "codec", "bringup")
@@ -267,10 +268,12 @@ class Site:
 		self.write(full, self.tpl.render("base", ctx, lang).replace("{{root}}", root).replace("{{home}}", root + prefix))
 
 	def nav(self, lang, home, current):
-		items = [("radios", "radios/index.html"), ("features", "features/index.html"),
-			 ("flash", "flash/index.html"), ("codeplug", "codeplug/index.html"), ("docs", "docs/index.html"),
-			 ("screenshots", "screenshots/index.html"), ("tools", "tools/index.html"), ("support", "support/index.html")]
-		return "".join('<a href="%s%s"%s>%s</a>' % (home, href, ' aria-current="page"' if key == current else "",
+		# W2WFP (docs/spec/w2wfp.md 35): what a RadioWorks user needs; the other pages stay, linked from the docs
+		items = [("flash", "flash/index.html"), ("codeplug", "codeplug/index.html"), ("docs", "docs/index.html"),
+			 ("features", "features/index.html"), ("support", "support/index.html")]
+		dl = '<a href="%s/releases/latest" target="_blank" rel="noopener">%s</a>' % (html.escape(self.repo_url),
+											html.escape(self.i18n.t(lang, "nav.download")))
+		return dl + "".join('<a href="%s%s"%s>%s</a>' % (home, href, ' aria-current="page"' if key == current else "",
 							    html.escape(self.i18n.t(lang, "nav." + key)))
 			       for key, href in items)
 
@@ -388,6 +391,11 @@ class Site:
 		for b in self.boards:
 			# the drawing with the boot screen in its display; a radio without one: the bare frame
 			boot = self.shots.scaled(b["gallery"], "boot") if device.has_display(b) else None
+			# W2WFP (docs/spec/w2wfp.md 35): RadioWorks' radio shows a RadioWorks screen (3x, scaled down by the browser)
+			hero = repo.path("site", "static", "img", "w2wfp", "hero-screen.png")
+			if b["id"] == W2_RADIO and boot is not None and os.path.exists(hero):
+				with open(hero, "rb") as f:
+					boot = f.read()
 			drawn = lambda img: device.boot(img, boot) if boot is not None else img["frame"]
 			self.write("static/img/radios/%s.svg" % b["id"], drawn(b["render"]))
 			for look, img in b["look_renders"].items():
@@ -528,8 +536,10 @@ class Site:
 		return out
 
 	def home(self, lang):
-		flagship = self.boards[0]
-		ctx = {"flagship_id": flagship["id"], "flagship_name": flagship["name"],
+		# W2WFP (docs/spec/w2wfp.md 35): RadioWorks' radio is the flagship
+		flagship = next((b for b in self.boards if b["id"] == W2_RADIO), self.boards[0])
+		ctx = {"flagship_id": flagship["id"], "flagship_name": flagship["name"], "repo": self.repo_url,
+		       "support": SUPPORT_URL, "assets": self.asset_version,
 		       "cards": "".join(self.radio_card(lang, b) for b in self.boards),
 		       "dev_rows": self.dev_rows(lang), "request_card": self.request_card(lang), "variants": self.variant_cards(lang),
 		       "radio_count": str(len(self.boards)), "feature_count": str(len(self.features))}
