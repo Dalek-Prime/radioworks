@@ -27,6 +27,9 @@ for Windows.
 
 ## Get started
 
+New here? Read the **[RadioWorks User Guide](docs/guide/README.md)**.
+
+
 1. **Download** the latest **W2WFP RadioWorks CPS** from [Releases](https://github.com/w2wfp/radioworks/releases/latest). Pick the Setup file to
    install it, or the Portable file to run it without installing.
 2. **Plug in** your DM-32UV with its programming cable.
@@ -69,7 +72,9 @@ Rather use a browser? The same CPS and installer run in Chrome or Edge at
 
 ## Help
 
-- **User guide:** the Help pages in the CPS, also in [docs/user](docs/user/README.md).
+- **[RadioWorks User Guide](docs/guide/README.md):** how to set up FM, DMR, P25 and NXDN, scanning, screens, audio and
+  imports, with examples. Start here.
+- **Full manual:** every setting, in [docs/user](docs/user/README.md) and the Help pages in the CPS.
 - **Found a problem?** [Open an issue](https://github.com/w2wfp/radioworks/issues/new/choose). Tell us your radio, what you did, and what happened.
   A photo of the screen helps.
 
