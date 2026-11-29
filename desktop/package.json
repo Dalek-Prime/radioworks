@@ -1,0 +1,49 @@
+{
+  "name": "w2wfp-radioworks-cps",
+  "productName": "W2WFP RadioWorks CPS",
+  "version": "1.2.0",
+  "description": "W2WFP RadioWorks CPS: Kenwood-style programming for the Baofeng DM-32UV. Based on RadioFoundry (MIT).",
+  "license": "MIT",
+  "author": "W2WFP RadioWorks",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.w2wfp.radioworks.cps",
+    "productName": "W2WFP RadioWorks CPS",
+    "files": [
+      "main.js",
+      "app/**/*",
+      "LICENSE.txt",
+      "NOTICE.md",
+      "icon.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "W2WFP RadioWorks CPS",
+      "artifactName": "W2WFP-RadioWorks-CPS-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "W2WFP-RadioWorks-CPS-Portable-${version}.exe"
+    },
+    "copyright": "RadioFoundry \u00a9 The RadioFoundry Authors (MIT). W2WFP changes \u00a9 W2WFP RadioWorks."
+  }
+}

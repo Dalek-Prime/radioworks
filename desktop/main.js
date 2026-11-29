@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// W2WFP RadioWorks CPS: the Codeplug Editor and the flasher as a Windows program (docs/spec/w2wfp.md 6). Electron, because it
+// carries Chromium, the browser engine whose Web Serial and WebUSB reach the radio (the system WebView doesn't).
+// The site the build made (site/build.py) is in app/ and is served on 127.0.0.1 only: localhost is a secure context,
+// so Web Serial works, and nothing is reachable from the network. Pages from anywhere else open in the browser.
+"use strict";
+const { app, BrowserWindow, Menu, dialog, shell, session } = require("electron");
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const ROOT = path.join(__dirname, "app");
+const APP = "W2WFP RadioWorks CPS";
+const APP_CSS = `
+.site-header, .site-footer, .beta-links { display: none !important; }
+main#main { padding-top: 12px !important; }
+main#main > .wrap > h1:first-child, main#main h1:first-of-type { font-size: 1.25rem; margin: 0 0 8px; }
+main#main > .wrap:first-of-type::before { content: ""; display: block; height: 44px; margin: 0 0 10px; border-radius: 6px;
+	background: #13203A url("/static/img/w2wfp-lockup.svg") no-repeat 10px center / auto 36px; }
+`;
+const TYPES = {
+	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+	".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png",
+	".jpg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".ico": "image/x-icon", ".woff": "font/woff",
+	".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".csv": "text/csv", ".pdf": "application/pdf",
+	".zip": "application/zip", ".bin": "application/octet-stream", ".wasm": "application/wasm",
+	".webmanifest": "application/manifest+json", ".xml": "application/xml",
+};
+
+// The site on 127.0.0.1, a free port: resolves to its origin
+function serve() {
+	const server = http.createServer((req, res) => {
+		let rel = decodeURIComponent(new URL(req.url, "http://x").pathname);
+		let file = path.normalize(path.join(ROOT, rel));
+		if (!file.startsWith(ROOT)) {
+			res.writeHead(403).end();
+			return;
+		}
+		try {
+			if (fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
+		} catch { /* not there: 404 below */ }
+		fs.readFile(file, (err, data) => {
+			if (err) {
+				fs.readFile(path.join(ROOT, "404.html"), (e2, nf) => res.writeHead(404, { "Content-Type": TYPES[".html"] }).end(e2 ? "" : nf));
+				return;
+			}
+			res.writeHead(200, { "Content-Type": TYPES[path.extname(file).toLowerCase()] || "application/octet-stream" }).end(data);
+		});
+	});
+	return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${server.address().port}`)));
+}
+
+// Which device the page may use: the one the user picks here. One candidate is taken as it is; several are listed
+function choose(win, title, items, label) {
+	if (items.length === 0) {
+		dialog.showMessageBoxSync(win, { type: "info", title, message: "No radio found. Check the cable and that the radio is on." });
+		return "";
+	}
+	if (items.length === 1) return items[0].id;
+	const pick = dialog.showMessageBoxSync(win, {
+		type: "question", title, message: "Choose the radio's port:",
+		buttons: [...items.map(label), "Cancel"], cancelId: items.length, noLink: true,
+	});
+	return pick < items.length ? items[pick].id : "";
+}
+
+function devices(win) {
+	const s = win.webContents.session;
+	s.setPermissionCheckHandler((wc, permission) => ["serial", "usb", "hid"].includes(permission));
+	s.setDevicePermissionHandler((d) => ["serial", "usb", "hid"].includes(d.deviceType));
+	s.on("select-serial-port", (event, ports, wc, callback) => {
+		event.preventDefault();
+		callback(choose(win, "Serial port", ports.map((p) => ({ ...p, id: p.portId })),
+			(p) => `${p.displayName || p.portName || "Port"}${p.portName && p.displayName ? ` (${p.portName})` : ""}`));
+	});
+	s.on("select-usb-device", (event, details, callback) => {
+		event.preventDefault();
+		callback(choose(win, "USB device", details.deviceList.map((d) => ({ ...d, id: d.deviceId })),
+			(d) => d.productName || `USB ${d.vendorId.toString(16)}:${d.productId.toString(16)}`));
+	});
+	s.on("select-hid-device", (event, details, callback) => {
+		event.preventDefault();
+		callback(details.deviceList[0]?.deviceId || "");
+	});
+}
+
+async function main() {
+	const origin = await serve();
+	const win = new BrowserWindow({
+		width: 1360, height: 900, title: APP, autoHideMenuBar: false, backgroundColor: "#f6f6f4",
+		icon: path.join(__dirname, "icon.png"),
+		webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+	});
+	devices(win);
+	// A program, not a web page: the site's header, footer and community boxes go; the title stays the program's
+	win.on("page-title-updated", (e, title) => {
+		e.preventDefault();
+		win.setTitle(`${APP} · ${title.replace(/ · RadioFoundry$/, "")}`);
+	});
+	win.webContents.on("did-finish-load", () => win.webContents.insertCSS(APP_CSS));
+	// Links off this program (GitHub, the community, radioid.net) open in the browser
+	win.webContents.setWindowOpenHandler(({ url }) => {
+		if (!url.startsWith(origin)) shell.openExternal(url);
+		return { action: url.startsWith(origin) ? "allow" : "deny" };
+	});
+	win.webContents.on("will-navigate", (event, url) => {
+		if (!url.startsWith(origin)) {
+			event.preventDefault();
+			shell.openExternal(url);
+		}
+	});
+	const go = (p) => win.loadURL(origin + p);
+	Menu.setApplicationMenu(Menu.buildFromTemplate([
+		{ label: "File", submenu: [{ label: "Codeplug Editor", accelerator: "CmdOrCtrl+E", click: () => go("/codeplug/index.html") },
+			{ label: "Install Firmware", click: () => go("/flash/index.html") }, { type: "separator" }, { role: "quit" }] },
+		{ label: "View", submenu: [{ role: "reload" }, { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" },
+			{ type: "separator" }, { role: "togglefullscreen" }, { role: "toggleDevTools" }] },
+		{ label: "Help", submenu: [{ label: "Manual", click: () => go("/docs/index.html") },
+			{ label: "License and Credits", click: () => shell.openPath(path.join(__dirname, "NOTICE.md")) },
+			{ label: "About", click: () => dialog.showMessageBox(win, { title: APP, message: `${APP} ${app.getVersion()}`,
+				detail: "Kenwood-style programming for the Baofeng DM-32UV, by W2WFP RadioWorks.\n\n" +
+					"Based on RadioFoundry (radiofoundry.org), © The RadioFoundry Authors, MIT License. " +
+					"W2WFP changes © W2WFP RadioWorks, MIT License.\n\n" +
+					"Not affiliated with or endorsed by the RadioFoundry project, Baofeng or Kenwood. KPG is a " +
+					"Kenwood product name, used only to describe the workflow.\n\nHelp > License and Credits has the full notices." }) }] },
+	]));
+	go("/codeplug/index.html");
+}
+
+app.whenReady().then(main);
+app.on("window-all-closed", () => app.quit());

@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+# W2WFP build (docs/spec/w2wfp.md): the DM-32UV firmware image and the W2WFP CPS (Windows program), on GitHub's own
+# runners. Run it from the Actions tab (Run workflow), or push to the w2wfp branch. The image and the CPS are the
+# run's artifacts (Summary > Artifacts). The site the CPS wraps is built on Linux and handed to the Windows job as a
+# temporary artifact, deleted once the CPS has it.
+#
+# The C-SKY compiler: the public CI image upstream publishes (platform/hrc7000/platform.toml [toolchain] image). If it
+# can't be pulled, the compiler is built from source once (about 45 minutes) and cached for later runs.
+name: W2WFP DM-32UV
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [w2wfp, main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  tests:
+    name: Host tests and editor tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Firmware host tests
+        run: make -C tests/host -j"$(nproc)"
+      - name: Settings keys agree
+        run: python3 tools/check_keys.py
+      - name: Editor tests
+        run: |
+          python3 -m pip install -q -r site/requirements.txt
+          bash site/tests/run.sh
+
+  firmware:
+    name: DM-32UV image
+    runs-on: ubuntu-24.04
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build with the published C-SKY image
+        id: image
+        continue-on-error: true
+        run: tools/docker/csky-toolchain/run.sh make BOARD=dm32
+      - name: Cache the C-SKY compiler (fallback)
+        if: steps.image.outcome != 'success'
+        uses: actions/cache@v4
+        with:
+          path: ~/toolchains/csky-elf
+          key: csky-elf-${{ hashFiles('tools/build-csky-toolchain.sh', 'platform/hrc7000/platform.toml') }}
+      - name: Build the C-SKY compiler from source (fallback, first run only)
+        if: steps.image.outcome != 'success'
+        run: |
+          if [ ! -x ~/toolchains/csky-elf/bin/csky-elf-gcc ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq build-essential texinfo libgmp-dev libmpfr-dev libmpc-dev flex bison
+            tools/build-csky-toolchain.sh
+          fi
+      - name: Build the image (fallback)
+        if: steps.image.outcome != 'success'
+        run: PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: w2wfp-dm32-firmware
+          path: |
+            build/dm32/rfoundry_dm32.bin
+            build/dm32/rfoundry_dm32.elf
+            build/dm32/rfoundry_dm32.map
+          if-no-files-found: error
+
+  site:
+    name: Site for the CPS
+    runs-on: ubuntu-24.04
+    needs: [tests, firmware]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the version is git describe's
+      # W2WFP (docs/spec/w2wfp.md 34): the CPS ships the firmware it was built with; its flasher installs and updates
+      # with it, no build to choose
+      - name: The firmware, from the firmware job
+        uses: actions/download-artifact@v4
+        with:
+          name: w2wfp-dm32-firmware
+          path: build/fw
+      - name: Ship the firmware with the CPS
+        run: |
+          mkdir -p site/static/firmware
+          cp build/fw/rfoundry_dm32.bin site/static/firmware/radioworks_dm32.bin
+          python3 tools/w2wfp/bundle_firmware.py site/static/firmware/radioworks_dm32.bin dm32 \
+            "$(git describe --tags --always)" "$(git rev-parse HEAD)" > site/static/firmware/bundled.json
+          cat site/static/firmware/bundled.json
+      - name: Build the site
+        run: |
+          python3 -m pip install -q -r site/requirements.txt
+          python3 site/build.py --out build/site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: w2wfp-cps-site
+          path: build/site
+          retention-days: 1
+      # The same site, firmware included, on GitHub Pages: the CPS and the installer in a browser (the public repo's
+      # main branch and its version tags)
+      - if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  desktop:
+    name: W2WFP CPS (Windows program)
+    runs-on: windows-latest
+    needs: site   # the site built on Linux (site/build.py isn't made for Windows)
+    permissions:
+      contents: read
+      actions: write   # to delete the site hand-off artifact
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The site, from the site job
+        uses: actions/download-artifact@v4
+        with:
+          name: w2wfp-cps-site
+          path: desktop/app
+      - name: Delete the site hand-off (not a download of its own)
+        uses: geekyeggo/delete-artifact@v5
+        with:
+          name: w2wfp-cps-site
+      - name: Check the site is there
+        shell: bash
+        run: |
+          test -f desktop/app/codeplug/index.html
+          cp LICENSE desktop/LICENSE.txt
+          cp NOTICE.md desktop/NOTICE.md
+      - name: Build the installer and the portable program
+        working-directory: desktop
+        shell: bash
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: w2wfp-cps-windows
+          path: desktop/dist/*.exe
+          if-no-files-found: error
+
+  # A version tag (v1.0.0) publishes a release: the firmware and the CPS, where the CPS's Update and people look
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    needs: [firmware, desktop]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: w2wfp-dm32-firmware
+          path: fw
+      - uses: actions/download-artifact@v4
+        with:
+          name: w2wfp-cps-windows
+          path: cps
+      - name: Name the firmware
+        run: cp fw/rfoundry_dm32.bin radioworks_dm32.bin
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            radioworks_dm32.bin
+            cps/*.exe
+          generate_release_notes: true
+
+  pages:
+    name: Web CPS (GitHub Pages)
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    needs: site
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,5 @@
+app/
+node_modules/
+dist/
+LICENSE.txt
+NOTICE.md

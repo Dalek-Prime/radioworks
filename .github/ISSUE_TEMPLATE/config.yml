@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+blank_issues_enabled: false
+contact_links:
+  - name: Support RadioWorks on Ko-fi
+    url: https://ko-fi.com/w2wfp
+    about: RadioWorks is free. A coffee keeps new features coming.
+  - name: User manual
+    url: https://github.com/w2wfp/radioworks/tree/main/docs/user
+    about: Installing, first boot, channels, DMR, FM and every setting.
+  - name: Developer docs
+    url: https://github.com/w2wfp/radioworks/tree/main/docs/dev
+    about: Building, architecture, testing and contributing.
