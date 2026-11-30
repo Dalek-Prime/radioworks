@@ -71,6 +71,8 @@ jobs:
             build/dm32/rfoundry_dm32.elf
             build/dm32/rfoundry_dm32.map
           if-no-files-found: error
+          # The private repository's artifact storage is small: keep a build a few days (a release keeps its own copy)
+          retention-days: 5
 
   site:
     name: Site for the CPS
@@ -148,6 +150,7 @@ jobs:
           name: w2wfp-cps-windows
           path: desktop/dist/*.exe
           if-no-files-found: error
+          retention-days: 5
 
   # A version tag (v1.0.0) publishes a release: the firmware and the CPS, where the CPS's Update and people look
   release:
