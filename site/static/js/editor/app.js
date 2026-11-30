@@ -39,7 +39,8 @@ const EQ_STYLES = ["flat", "clear", "bright", "bass", "warm", "lowcut"];
 
 // W2WFP: no Channels tab; channels are edited in their systems (System/Channel)
 // W2WFP (w2wfp.md 37): Talkgroups and Contacts are the contact table as folders; the table itself is an advanced tab
-const TABS = ["radio", "w2pers", "w2zone", "w2scan", "zones", "talkgroups", "w2contacts", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "iddb", "problems"];
+// W2WFP (w2wfp.md 17.2): the DMR ID Database is part of the Contacts tab, not a tab of its own
+const TABS = ["radio", "w2pers", "w2zone", "w2scan", "zones", "talkgroups", "w2contacts", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "problems"];
 const TABLE_MAX = { channels: LIMITS.channels, zones: LIMITS.zones, contacts: LIMITS.contacts, rxLists: LIMITS.rxLists, dtmfContacts: LIMITS.dtmfContacts, aprs: LIMITS.aprs };
 
 const S = {
@@ -162,6 +163,11 @@ function refresh() {
 }
 
 function show(tab) {
+	// the DMR ID Database opens in Contacts
+	if (tab === "iddb") {
+		tab = "w2contacts";
+		S.ridOpen = true;
+	}
 	S.tab = tab;
 	S.grid = null;
 	refresh();
@@ -201,11 +207,20 @@ function renderView(p) {
 	if (tab === "w2pers") return view.replaceChildren(personalityTab(kpgCtx()));	// W2WFP: KPG-style screens
 	if (tab === "w2zone") return view.replaceChildren(zoneChannelTab(kpgCtx()));
 	if (tab === "w2scan") return view.replaceChildren(scanTab(kpgCtx()));	// W2WFP: scan lists
-	if (tab === "talkgroups" || tab === "w2contacts") {	// W2WFP (w2wfp.md 37)
-		const tools = tab === "talkgroups" ? h("div", { class: "w2-btns" }, button(t("editor.w2c.import_tg"), () => openRrImport(api()), { quiet: true })) : null;
-		return view.replaceChildren(...[tools, talkgroupsTab(kpgCtx(), tab === "talkgroups" ? "tg" : "unit")].filter(Boolean));
+	if (tab === "talkgroups" || tab === "w2contacts" || tab === "iddb") {	// W2WFP (w2wfp.md 37, 17.2)
+		const unit = tab !== "talkgroups";
+		const tools = h("div", { class: "w2-btns" }, button(t("editor.w2c.import_tg"), () => openRrImport(api()), { quiet: true }));
+		// Contacts houses the DMR ID Database (RadioID.net): folded under the contacts, open when asked for
+		let rid = null;
+		if (unit) {
+			rid = h("details", { class: "w2-rid", open: !!S.ridOpen },
+				h("summary", {}, h("strong", {}, t("editor.tab.iddb")), " ",
+					h("span", { class: "small muted" }, S.model.iddb?.count ? String(S.model.iddb.count) : "")),
+				extensions.iddbTab(api()));
+			rid.addEventListener("toggle", () => (S.ridOpen = rid.open));
+		}
+		return view.replaceChildren(...[tools, talkgroupsTab(kpgCtx(), unit ? "unit" : "tg"), rid].filter(Boolean));
 	}
-	if (tab === "iddb") return view.replaceChildren(extensions.iddbTab(api()));
 	if (tab === "systems") return view.replaceChildren(systemsTab(api(), features()));
 	if (tab === "problems") return view.replaceChildren(problemsTab(p));
 	// a table: keep the grid (focus, sort, selection) when only its rows changed

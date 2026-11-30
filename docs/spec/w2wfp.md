@@ -294,7 +294,8 @@ later look.
 
 ## 17. Import from RadioReference (editor)
 
-The System/Channel and Zone/Channel tabs' Import RadioReference… (codeplug/rr.js, editor/rrpart.js), and Open File for
+The **EZ Importer…** (v1.3.0; it was Import RadioReference… and Import talkgroups…) on the System/Channel, Zone/Channel,
+Talkgroups and Contacts tabs (codeplug/rr.js, editor/rrpart.js), and Open File for
 a CSV with RadioReference's Alpha Tag column. It reads:
 
 - a table copied from a RadioReference page and pasted: tab-separated lines; a line of one cell is a heading, and the
@@ -366,6 +367,26 @@ LTR): the System Type decides, so a Type II system with P25 voice is refused too
 
 **Preview.** Before Import the dialog shows the system's name and type, WACN, System ID and NAC, the sites and control
 channels, the talkgroups and categories, and the Phase II, encrypted, partly encrypted and unmarked-site counts.
+
+### 17.2 Spreadsheets, and the DMR ID Database in Contacts (v1.3.0)
+
+The EZ Importer takes the user's own spreadsheet too, saved as CSV or copied from Excel (tab-separated), when its header
+row has the editor's own column names (`csv.js`: a channels table needs Name and an RX frequency, a contacts table Name
+and ID). It is tried before a RadioReference table: a sheet's Name and Talkgroup columns would otherwise read as a
+talkgroup table. Unlike Open File's CSV, which replaces the whole table, the rows are added (`rr.js` `importSheet`).
+
+- **Channels.** Every column the channel CSV knows (Mode FM or DMR, frequencies, power, bandwidth, tones, color code,
+  timeslot, TX Contact...). Also: **Talkgroup** (a number; also TG, TG ID, DEC), a group contact found by ID or made
+  (named from TX Contact, else "TG n"); a TX Contact named "TG n" makes that group too; **Zone**, a zone per value
+  (with "A zone for each heading"; else one zone of the dialog's name). **RX Only** decides transmit; a sheet without
+  that column comes in receive only, as a RadioReference table does. The channels go into one system, as 17 says.
+- **Contacts.** Name, ID, Call Type, Timeslot. A contact with the same ID and type already in the codeplug is skipped.
+
+Cells that don't read are left at their defaults and counted. The **DMR ID Database** (RadioID.net) is no longer a tab:
+it sits folded under the Contacts tab's contacts, opened by anything that used to show its tab.
+
+Tests: `site/tests/w2wfp.test.mjs` (a channel sheet with talkgroups, zones and RX Only added beside a channel already
+there; one without RX Only; a contact sheet with a duplicate; RadioReference columns are not a sheet).
 
 ## 18. Scan lists
 
@@ -639,7 +660,7 @@ something else. A contact can now belong to one trunked system:
 - **Radio** (`w2_contact_find`): a contact of a trunked system names only that system's calls (on its channels); on
   them its contacts come before the others of the same ID. A conventional call never takes a trunked system's name.
 - **Editor**: the Contacts tab's **Trunked system** column (Conventional or a system; bulk edit sets many), and
-  **Import talkgroups…**, the RadioReference import. Talkgroups imported for a trunked system (a system page, or a
+  the **EZ Importer…**, the RadioReference import. Talkgroups imported for a trunked system (a system page, or a
   table with a system picked) become that system's contacts, apart from a conventional contact of the same ID. With
   "Also make a receive-only channel for each talkgroup" off, they are the system's contacts only.
 

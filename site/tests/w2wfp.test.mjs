@@ -303,6 +303,48 @@ test("RadioReference: one table is one system, mixed when it holds more than one
 	assert.ok(m.channels.every((c) => c.w2sys === 0));
 });
 
+test("EZ Importer: a spreadsheet of channels and one of contacts are added, nothing replaced", async () => {
+	const { parseSheet, importSheet } = await import("../static/js/codeplug/rr.js");
+	const { empty, newChannel, encode, decode } = await import("../static/js/codeplug/model.js");
+	const m = empty();
+	m.channels.push(newChannel({ name: "KEEP ME", rxHz: 146520000, txHz: 146520000 }));
+	// the editor's own channel columns, as its CSV export writes them; a talkgroup column instead of contacts
+	const ch = ["Name,Mode,RX Frequency (MHz),TX Frequency (MHz),Color Code,Timeslot,Talkgroup,TX Contact,RX Tone,TX Tone,RX Only,Zone",
+		"SIS F/E,DMR,463.4625,468.4625,8,1,12000,SIS F/E,,,No,Sisters",
+		"SIS TAC,DMR,464.150,464.150,8,2,16000,,,,No,Sisters",
+		"KMH SECURITY,FM,463.7500,468.7500,,,,,D131N,D131N,No,Kenmore",
+		"KMH ED CH1,DMR,451.3875,451.3875,12,1,,TG 5000,,,Yes,Kenmore"].join("\r\n");
+	const sp = parseSheet(ch);
+	assert.deepEqual([sp.table, sp.rows], ["channels", 4]);
+	const r = importSheet(m, sp, { zones: true, zoneName: "Catholic Health" });
+	assert.deepEqual(r.counts, { channels: 4, zones: 2, contacts: 3 });
+	assert.equal(m.channels[0].name, "KEEP ME", "what was there stays");
+	const by = (n) => m.channels.find((c) => c.name === n);
+	assert.equal(by("SIS F/E").contact?.id, 12000);
+	assert.equal(by("SIS F/E").contact?.name, "SIS F/E");
+	assert.equal(by("SIS TAC").contact?.name, "TG 16000");
+	assert.equal(by("SIS TAC").timeslot, 2);
+	assert.equal(by("KMH ED CH1").contact?.id, 5000, "a TX Contact named TG n makes that group");
+	assert.equal(by("SIS F/E").rxOnly, false, "the sheet's RX Only column decides transmit");
+	assert.equal(by("KMH ED CH1").rxOnly, true);
+	assert.equal(by("KMH SECURITY").rxTone, "D131N");
+	assert.equal(by("SIS F/E").txHz, 468462500);
+	assert.deepEqual(m.zones.map((z) => [z.name, z.channels.length]), [["Sisters", 2], ["Kenmore", 2]]);
+	assert.deepEqual(m.w2systems.map((s) => [s.name, s.proto]), [["Catholic Health", "dmr"]]);
+	assert.ok(m.channels.slice(1).every((c) => c.w2sys === 0));
+	// no RX Only column: receive only, as a RadioReference table
+	const n = importSheet(m, parseSheet("Name,RX Frequency,TX Frequency,Mode\nRPT,453.100,458.100,FM"));
+	assert.equal(m.channels.at(-1).rxOnly, true);
+	assert.ok(n.notes.some((x) => x.code === "receive_only"));
+	// contacts: added, the ones already there (same ID and type) skipped
+	const c = importSheet(m, parseSheet("Name,ID,Call Type\nDispatch,12000,Group\nCounty,3100,Group\nWill,3101234,Private"));
+	assert.equal(c.counts.contacts, 2);
+	assert.ok(c.notes.some((x) => x.code === "duplicate" && x.n === 1));
+	const d = decode(encode(m));
+	assert.equal(d.channels.length, m.channels.length);
+	assert.equal(parseSheet("Frequency,Alpha Tag,Mode\n146.52,SIMPLEX,FM"), null, "RadioReference's columns are not a sheet");
+});
+
 test("KPG: every system takes analog channels, a trunked one too; a mixed one every conventional mode", async () => {
 	const { fits } = await import("../static/js/codeplug/kpg.js");
 	const fm = { mode: "fm", kind: 0 }, dmr = { mode: "dmr", kind: 0 }, nxdn = { mode: "dmr", kind: 4 }, p25 = { mode: "dmr", kind: 2 };

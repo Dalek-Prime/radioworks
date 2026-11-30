@@ -25,7 +25,7 @@ You do not need to know how firmware works. If you can program a repeater into a
 - [Screens, keys and buttons](08-screens-and-keys.md): the three screen styles, simple mode, night mode, and setting up
   the side keys
 - [Audio](09-audio.md): mic sensitivity, mic gain, EQ styles and receive sensitivity
-- [Importing from RadioReference](10-importing.md): build channels, talkgroups and trunked systems with copy and paste
+- [Importing: the EZ Importer](10-importing.md): build channels, talkgroups and trunked systems from RadioReference or your own spreadsheet
 
 ## When something is wrong
 

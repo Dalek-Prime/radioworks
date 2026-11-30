@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// W2WFP (docs/spec/w2wfp.md 17): Import from RadioReference in the Codeplug Editor. The dialog takes a table pasted from
+// W2WFP (docs/spec/w2wfp.md 17): the EZ Importer (Import from RadioReference) in the Codeplug Editor. The dialog takes a table pasted from
 // a RadioReference page or a CSV file (RadioReference's download, or a spreadsheet), shows what it found, and adds it
 // as one undoable change. Open File sends a CSV with RadioReference's columns here too. A whole P25 trunked system page
 // pasted makes (or updates) that trunked system: its identity, sites, control channels and talkgroups.
 
 import { register } from "./extensions.js";
-import { parseRr, importRr, previewRr, parseRrSystem, previewRrSystem, importRrSystem, RrError } from "../codeplug/rr.js";
+import { parseRr, importRr, previewRr, parseRrSystem, previewRrSystem, importRrSystem, parseSheet, importSheet, RrError } from "../codeplug/rr.js";
 import { TRUNK } from "../codeplug/kpg.js";
 
 // A CSV that is a RadioReference table (and not one of the editor's own tables or a CHIRP file): RadioReference's
@@ -33,7 +33,7 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 	const { t, h, model: m } = api;
 	const area = h("textarea", { rows: 10, class: "w2-rr-paste", spellcheck: "false", placeholder: t("editor.rr.paste_ph") });
 	area.value = text;
-	const file = h("input", { type: "file", accept: ".csv,.txt,text/csv" });
+	const file = h("input", { type: "file", accept: ".csv,.txt,.tsv,text/csv" });
 	const zoneIn = h("input", { type: "text", value: zoneName.slice(0, 16), maxlength: 16 });
 	const perSection = h("input", { type: "checkbox", id: "rr-zones", checked: true });
 	const skipDep = h("input", { type: "checkbox", id: "rr-dep", checked: true });
@@ -53,7 +53,7 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 	const hamRow = h("div", { class: "form-row" }, h("label", { for: hamTx.id }, hamTx, " ", t("editor.rr.ham_tx")));
 	const preview = h("p", { class: "small" });
 	const sysBox = h("div", { class: "w2-rr-sys", hidden: true });
-	let parsed = null, system = null;
+	let parsed = null, system = null, sheet = null;
 	const hex = (v, n) => (v == null ? t("editor.rr.sys.any") : v.toString(16).toUpperCase().padStart(n, "0"));
 	// A system page: what it found, and what the radio can't do with it
 	const showSystem = (sp) => {
@@ -76,12 +76,21 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 		);
 	};
 	const update = () => {
-		parsed = system = null;
+		parsed = system = sheet = null;
 		tgRow.hidden = encRow.hidden = sysBox.hidden = true;
 		zoneRow.hidden = hamRow.hidden = false;
 		if (!area.value.trim()) {
 			preview.textContent = t("editor.rr.nothing");
 			preview.className = "small muted";
+			return;
+		}
+		// A spreadsheet with the editor's own channel or contact columns (w2wfp.md 17.2): first, since its Name and
+		// Talkgroup columns would read as a RadioReference talkgroup table
+		sheet = parseSheet(area.value);
+		if (sheet) {
+			hamRow.hidden = true;
+			preview.textContent = t(`editor.rr.found_sheet_${sheet.table}`, { n: sheet.rows });
+			preview.className = "small";
 			return;
 		}
 		const sp = parseRrSystem(area.value);
@@ -140,11 +149,13 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 	];
 	api.dialog(t("editor.rr.title"), body, t("editor.rr.import"), (close) => {
 		update();
-		if (!parsed && !system) return;
+		if (!parsed && !system && !sheet) return;
 		let result = null, error = null;
 		api.change(t("editor.rr.undo"), () => {
 			try {
-				result = system
+				result = sheet
+					? importSheet(api.model, sheet, { zones: perSection.checked, zoneName: zoneIn.value.trim() || "Spreadsheet" })
+					: system
 					? importRrSystem(api.model, system, { skipDeprecated: skipDep.checked, skipEncrypted: skipEnc.checked, zones: perSection.checked })
 					: importRr(api.model, parsed, {
 						skipDeprecated: skipDep.checked, hamTx: hamTx.checked, zones: perSection.checked, skipEncrypted: skipEnc.checked,

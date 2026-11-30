@@ -16,7 +16,7 @@
 // control channels make a trunked system, and its talkgroup tables that system's receive-only talkgroup channels, a
 // zone per category. DMR and other trunking are recognized and refused.
 
-import { parse as parseCsv } from "./csv.js";
+import { parse as parseCsv, stringify as toCsv, detect as detectTable, importTable } from "./csv.js";
 import { parseTone } from "./fields.js";
 import { LIMITS } from "./records.js";
 import { encode, newChannel, newContact, numberAll } from "./model.js";
@@ -732,3 +732,120 @@ export function importRrSystem(m, sp, opts = {}) {
 		notes: [...notes].map(([code, n]) => ({ code, n })),
 	};
 }
+
+// --- The EZ Importer's spreadsheets (w2wfp.md 17.2) ---
+
+// A spreadsheet saved as CSV (or copied from one) with the editor's own channel or contact columns (csv.js): {kind:
+// "sheet", table, text, rows}, or null. Added to what is there, never replacing a table as Open File's CSV does
+export function parseSheet(text) {
+	text = String(text ?? "").replace(/^\uFEFF/, "");
+	if (!text.trim()) return null;
+	const table = detectTable(text);
+	if (table !== "channels" && table !== "contacts") return null;
+	const rows = parseCsv(text).slice(1).filter((r) => r.some((v) => String(v).trim())).length;
+	return rows ? { kind: "sheet", table, text, rows } : null;
+}
+
+const norm = (s) => clean(s).toLowerCase().replace(/\s*\(.*\)$/, "");
+const colOf = (head, names) => head.findIndex((c) => names.includes(norm(c)));
+const SHEET = {
+	contact: ["tx contact", "contact"],
+	tg: ["talkgroup", "talkgroup id", "tg", "tg id", "tgid", "dec", "contact id"],
+	zone: ["zone", "zone name"],
+	rxOnly: ["rx only"],
+	name: ["name", "channel name", "channel"],
+};
+
+export function importSheet(m, sp, opts = {}) {
+	const o = { zones: true, zoneName: "Spreadsheet", ...opts };
+	const notes = new Map();
+	const note = (code, n = 1) => notes.set(code, (notes.get(code) ?? 0) + n);
+	const result = (counts) => ({ counts, notes: [...notes].map(([code, n]) => ({ code, n })) });
+	m.w2systems ??= [];
+	if (sp.table === "contacts") {
+		const tmp = { ...m, contacts: [] };
+		const r = importTable(tmp, sp.text, "contacts");
+		if (r.problems.length) note("sheet_problem", r.problems.length);
+		let add = tmp.contacts.filter((c) => !m.contacts.some((x) => x.id === c.id && x.type === c.type));
+		if (add.length < tmp.contacts.length) note("duplicate", tmp.contacts.length - add.length);
+		const room = LIMITS.contacts - m.contacts.length;
+		if (add.length > room) {
+			note("too_many_contacts");
+			add = add.slice(0, Math.max(0, room));
+		}
+		if (!add.length) throw new RrError("empty", { notes: [...notes].map(([code, n]) => ({ code, n })) });
+		for (const c of add) c.number = null;
+		m.contacts.push(...add);
+		numberAll(m);
+		return result({ channels: 0, zones: 0, contacts: add.length });
+	}
+
+	// Channels. A talkgroup column (or a TX Contact named "TG 5000") names a group the codeplug may not have yet: made
+	// first, so the channel finds it
+	const rows = parseCsv(sp.text);
+	const head = rows[0] ?? [];
+	let ci = colOf(head, SHEET.contact);
+	const ti = colOf(head, SHEET.tg), zi = colOf(head, SHEET.zone), ri = colOf(head, SHEET.rxOnly), ni = colOf(head, SHEET.name);
+	if (ci < 0 && ti >= 0) {
+		ci = head.length;
+		head.push("TX Contact");
+	}
+	let made = 0;
+	const groupFor = (id, name) => {
+		let g = m.contacts.find((x) => x.type === "group" && x.id === id);
+		if (!g && m.contacts.length < LIMITS.contacts) {
+			g = newContact({ name: shorten(name || `TG ${id}`, LIMITS.name), id, type: "group" });
+			m.contacts.push(g);
+			made++;
+		}
+		return g;
+	};
+	for (const r of rows.slice(1)) {
+		if (ci < 0) break;
+		const named = clean(r[ci] ?? "");
+		const tg = ti >= 0 ? Number(clean(r[ti] ?? "")) : NaN;
+		let g = null;
+		if (Number.isInteger(tg) && tg > 0 && tg <= 0xFFFFFF) g = groupFor(tg, named);
+		else if (named && !m.contacts.some((x) => x.name === named)) {
+			const n = /^tg\s*(\d{1,8})$/i.exec(named);
+			if (n) g = groupFor(Number(n[1]), named);
+		}
+		if (g) {
+			numberAll(m);
+			r[ci] = `#${g.number}`;
+		}
+	}
+	const tmp = { ...m, channels: [] };
+	const r = importTable(tmp, toCsv(rows), "channels");
+	if (r.problems.length) note("sheet_problem", r.problems.length);
+	let list = tmp.channels;
+	const room = LIMITS.channels - m.channels.length;
+	if (list.length > room) {
+		note("too_many_channels");
+		list = list.slice(0, Math.max(0, room));
+	}
+	if (!list.length) throw new RrError("empty", { notes: [...notes].map(([code, n]) => ({ code, n })) });
+	// Transmit as the sheet's own RX Only column says; a sheet without one comes in receive only, as a RadioReference
+	// table does
+	const zoneOf = new Map();
+	for (const row of rows.slice(1)) if (ni >= 0 && zi >= 0) zoneOf.set(clean(row[ni] ?? ""), clean(row[zi] ?? ""));
+	const out = [];
+	for (const c of list) {
+		c.number = null;
+		c.w2sys = -1;
+		c.w2link = null;
+		if (ri < 0) {
+			c.rxOnly = true;
+			note("receive_only");
+		}
+		m.channels.push(c);
+		out.push({ section: zoneOf.get(c.name) || "", c });
+	}
+	placeSystems(m, list, o);
+	syncModes(m);
+	numberAll(m);
+	const zones = makeZones(m, out, { ...o, zones: o.zones && zi >= 0 }, note);
+	numberAll(m);
+	return result({ channels: list.length, zones, contacts: made });
+}
+

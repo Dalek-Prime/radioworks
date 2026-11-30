@@ -1,21 +1,21 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 The RadioFoundry Authors -->
 
-# 10. Importing from RadioReference
+# 10. Importing: the EZ Importer
 
 [Guide home](README.md) · Back: [Audio](09-audio.md) · Next: [Troubleshooting](11-troubleshooting.md)
 
 Typing in a whole county by hand takes hours. The CPS can build channels, zones, talkgroups and even a P25 trunked
 system from a page you copy off RadioReference.com.
 
-Find **Import RadioReference…** on the **Mode/Channel** and **Zone** tabs. On the **Contacts** tab, **Import
-talkgroups…** does talkgroups only.
+Click **EZ Importer…** on the **Mode/Channel**, **Zone**, **Talkgroups** or **Contacts** tab. It takes a RadioReference
+page or CSV, or your own spreadsheet (see [Your own spreadsheet](#your-own-spreadsheet)).
 
 ## Frequencies (a county or agency page)
 
 1. Open the county or agency page on RadioReference.
 2. Select a table with the mouse, or the whole page (**Ctrl+A**), and copy it (**Ctrl+C**).
-3. In the CPS, click **Import RadioReference…** and paste (**Ctrl+V**).
+3. In the CPS, click **EZ Importer…** and paste (**Ctrl+V**).
 4. Check the preview. Each heading on the page (like "Fire Dispatch") becomes a zone.
 5. Click **Import**.
 
@@ -40,7 +40,7 @@ You can also open a **CSV file** downloaded from RadioReference.
 
 1. Open the trunked system's page on RadioReference.
 2. Press **Ctrl+A** then **Ctrl+C** to copy the **whole page**.
-3. In the CPS, click **Import RadioReference…** and paste.
+3. In the CPS, click **EZ Importer…** and paste.
 4. The preview shows the system name, WACN, System ID, the sites and control channels, the talkgroups, and warnings
    (Phase II, encrypted).
 5. Click **Import**.
@@ -59,9 +59,29 @@ already have are left alone.
 
 ## Talkgroups only
 
-On the **Contacts** tab, **Import talkgroups…** takes a talkgroup table. Pick which trunked system they belong to (or
+On the **Talkgroups** tab, **EZ Importer…** takes a talkgroup table. Pick which trunked system they belong to (or
 **Contacts only (conventional)**). Turn off **Also make a receive-only channel for each talkgroup** if you only want
 the names.
+
+## Your own spreadsheet
+
+Make the sheet in Excel with these column names in the first row, then save it as **CSV** or copy the cells, and open
+or paste it in the **EZ Importer**.
+
+| Column | What goes in it |
+|---|---|
+| Name | The channel name (16 characters) |
+| Mode | FM or DMR |
+| RX Frequency, TX Frequency | In MHz. TX the same as RX for simplex |
+| Color Code, Timeslot | DMR |
+| Talkgroup | The DMR talkgroup number. The contact is made if you don't have it |
+| TX Contact | The talkgroup's name (optional) |
+| RX Tone, TX Tone | FM: `114.8`, or `D023N` for DPL |
+| Zone | The zone the channel goes in |
+| RX Only | **No** for channels you are licensed to transmit on. Without this column everything is receive only |
+
+A contacts sheet takes **Name**, **ID** and **Call Type** (Group or Private). Nothing you already have is replaced:
+the rows are added.
 
 ## Size limits
 

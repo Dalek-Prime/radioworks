@@ -2226,7 +2226,7 @@
  "editor.about_minutes": "约 {n} 分钟",
  "editor.iddb_read.title": "也读取 DMR ID 数据库？",
  "editor.iddb_read.text": "已连接的 {radio} 含有 {n} 个名称的 DMR ID 数据库（{size}）。读取它需要{time}。",
- "editor.iddb_read.skip_help": "仅在需要编辑或删除该数据库，或要将其保存在文件中时才需要读取。跳过的话，它会原样留在电台上：写入不会改动它。您之后可在“DMR ID 数据库”标签页中读取。",
+ "editor.iddb_read.skip_help": "仅在需要编辑或删除该数据库，或要将其保存在文件中时才需要读取。跳过的话，它会原样留在电台上：写入不会改动它。您之后可在“联系人”标签页的“DMR ID 数据库”中读取。",
  "editor.iddb_read.read": "读取 ID 数据库",
  "editor.iddb_read.skip": "跳过",
  "editor.iddb_read.skipped": "未读取电台的 DMR ID 数据库（{n} 个名称）。除非您在此新建一个，否则它会原样留在电台上。",

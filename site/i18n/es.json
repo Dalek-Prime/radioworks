@@ -2226,7 +2226,7 @@
  "editor.about_minutes": "unos {n} minutos",
  "editor.iddb_read.title": "¿Leer también la base de datos de ID DMR?",
  "editor.iddb_read.text": "Esta {radio} conectada tiene una base de datos de ID DMR de {n} nombres ({size}). Leerla tarda {time}.",
- "editor.iddb_read.skip_help": "Solo la necesitas para editar o quitar la base de datos, o para conservarla en un archivo guardado. Si la omites, se queda en la radio tal cual: una escritura no la toca. Puedes leerla más tarde en la pestaña Base de datos de ID DMR.",
+ "editor.iddb_read.skip_help": "Solo la necesitas para editar o quitar la base de datos, o para conservarla en un archivo guardado. Si la omites, se queda en la radio tal cual: una escritura no la toca. Puedes leerla más tarde en la pestaña Contactos, en Base de datos de ID DMR.",
  "editor.iddb_read.read": "Leer base de datos de ID",
  "editor.iddb_read.skip": "Omitir",
  "editor.iddb_read.skipped": "La base de datos de ID DMR de la radio ({n} nombres) no se leyó. Se queda en la radio tal cual, salvo que crees una nueva aquí.",
