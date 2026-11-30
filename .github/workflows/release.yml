@@ -16,8 +16,8 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  # not on a v* tag in this fork: w2wfp-dm32.yml makes the RadioWorks release, and upstream's would add a
+  # RadioFoundry build and notes to it
   pull_request:
     paths:
       - "tools/rfoundry/**"   # a board.toml change rfoundry sees comes with its registry.json

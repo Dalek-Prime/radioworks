@@ -7,8 +7,7 @@
 name: User manual
 
 on:
-  push:
-    tags: ["v*"]
+  push:   # not on a v* tag in this fork: the RadioFoundry manual isn't a RadioWorks release asset
     branches: [main]
     paths:
       - "docs/**"
