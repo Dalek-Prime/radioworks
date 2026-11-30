@@ -720,7 +720,21 @@ static bool kv_set(uint16_t key, const uint8_t *v, uint16_t len)
 }
 uint8_t codeplug_kv_serial(void) { return kv_serial; }
 // The tag layer's writes (codeplug_tag.c): none in these tests
-bool codeplug_kv_set(uint16_t key, const void *value, uint16_t len) { (void)key; (void)value; (void)len; return false; }
+#if CONFIG_W2_STYLES
+static unsigned kv_style_writes;	// W2WFP: the display style written back from the radio's menu (w2wfp.md 33)
+#endif
+bool codeplug_kv_set(uint16_t key, const void *value, uint16_t len)
+{
+#if CONFIG_W2_STYLES
+	if (key == CODEPLUG_KEY_W2_STYLE && len == 1) {
+		kv_w2s[0] = *(const uint8_t *)value;
+		kv_style_writes++;
+		return true;
+	}
+#endif
+	(void)key; (void)value; (void)len;
+	return false;
+}
 bool codeplug_kv_remove(uint16_t key) { (void)key; return false; }
 // The walk: c->at the next single key to try, up to CODEPLUG_KEY_TX_DENY_TONE, then the Tier III keys in order
 void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
@@ -5836,11 +5850,21 @@ static void test_w2_style_keys(void)
 	ui_svc_keys_poll();
 	CHECK(ui_svc_setting_get(UI_SET_W2_STYLE) == 0 && ui_svc_setting_get(UI_SET_W2_UTC_OFF) == 0);
 	CHECK(ui_svc_w2_style_extras() == 0 && ui_svc_setting_get(UI_SET_THEME) == 1);
+	CHECK(kv_style_writes == 0);	// what a codeplug set, out of range included, is never written back
+	// Set on the radio (Settings > Display > Display style): written to the codeplug's key, once
+	CHECK(ui_svc_setting_set(UI_SET_W2_STYLE, 1));
+	ui_svc_keys_poll();
+	storage_job_poll();
+	CHECK(kv_style_writes == 1 && kv_w2s[0] == 1);
+	ui_svc_keys_poll();
+	storage_job_poll();
+	CHECK(kv_style_writes == 1);
 	memset(kv_w2s, 0xFF, sizeof kv_w2s);
 	CHECK(ui_svc_setting_set(UI_SET_THEME, 0));
 	cp_serial++;
 	ui_svc_keys_poll();
 	(void)ui_svc_w2_take();
+	CHECK(ui_svc_setting_get(UI_SET_W2_STYLE) == 0 && kv_style_writes == 1);
 }
 #endif
 

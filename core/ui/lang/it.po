@@ -3668,6 +3668,21 @@ msgid "Night (red)"
 msgstr "Notte (rosso)"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_STYLE_STANDARD"
+msgid "Standard"
+msgstr "Standard"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_STYLE_TACTICAL"
+msgid "Tactical"
+msgstr "Tattico"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_STYLE_MODERN"
+msgid "Modern"
+msgstr "Moderno"
+
+#: core/ui/ui_menus.c
 msgctxt "VALUE_DEFAULT"
 msgid "Default"
 msgstr "Predefinito"
@@ -3996,6 +4011,11 @@ msgstr "Testo grande"
 msgctxt "SET_LABEL_HINT_ROW"
 msgid "Hint row"
 msgstr "Riga suggerim."
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_DISPLAY_STYLE"
+msgid "Display style"
+msgstr "Stile display"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"
@@ -4872,7 +4892,7 @@ msgctxt "TOP_STATE_IDLE"
 msgid "IDLE"
 msgstr "IDLE"
 
-#: core/ui/ui_screens.c
+#: core/ui/ui_screens.c core/ui/ui_w2_styles.c
 msgctxt "TOP_STATE_NO_TX"
 msgid "NO TX"
 msgstr "NO TX"
@@ -5831,6 +5851,11 @@ msgstr "Ripristino: area nativa non cancellabile"
 msgctxt "STORE_ERR_KEYS_NOT_SAVED"
 msgid "Couldn't save the keys: for now only"
 msgstr "Salvataggio chiavi non riuscito: solo per ora"
+
+#: core/ui/ui_svc_storage.c
+msgctxt "STORE_ERR_STYLE_NOT_SAVED"
+msgid "Couldn't save the style: for now only"
+msgstr "Stile non salvato: solo per ora"
 
 #: core/ui/ui_svc_zone.c
 msgctxt "SHARE_ERR_ZONE_FULL"

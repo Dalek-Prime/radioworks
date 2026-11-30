@@ -3670,6 +3670,21 @@ msgid "Night (red)"
 msgstr "晚间（红色）"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_STYLE_STANDARD"
+msgid "Standard"
+msgstr "标准"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_STYLE_TACTICAL"
+msgid "Tactical"
+msgstr "行动"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_STYLE_MODERN"
+msgid "Modern"
+msgstr "新式"
+
+#: core/ui/ui_menus.c
 msgctxt "VALUE_DEFAULT"
 msgid "Default"
 msgstr "默认"
@@ -3998,6 +4013,11 @@ msgstr "大字体"
 msgctxt "SET_LABEL_HINT_ROW"
 msgid "Hint row"
 msgstr "提示行"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_DISPLAY_STYLE"
+msgid "Display style"
+msgstr "显示风格"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"
@@ -4874,7 +4894,7 @@ msgctxt "TOP_STATE_IDLE"
 msgid "IDLE"
 msgstr "空闲"
 
-#: core/ui/ui_screens.c
+#: core/ui/ui_screens.c core/ui/ui_w2_styles.c
 msgctxt "TOP_STATE_NO_TX"
 msgid "NO TX"
 msgstr "禁发"
@@ -5833,6 +5853,11 @@ msgstr "重置：原厂区无法擦除"
 msgctxt "STORE_ERR_KEYS_NOT_SAVED"
 msgid "Couldn't save the keys: for now only"
 msgstr "按键保存失败：仅临时"
+
+#: core/ui/ui_svc_storage.c
+msgctxt "STORE_ERR_STYLE_NOT_SAVED"
+msgid "Couldn't save the style: for now only"
+msgstr "风格未保存：仅本次有效"
 
 #: core/ui/ui_svc_zone.c
 msgctxt "SHARE_ERR_ZONE_FULL"

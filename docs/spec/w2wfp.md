@@ -777,8 +777,30 @@ Bright mode or Dark mode (high contrast and night red keep their own):
 - **How**: `ui_style_set` (UI_SET_W2_STYLE) keeps the style and sets the theme again; `ui_theme_set` ends with the
   style's colors, so the accent, the theme and the style always agree.
 
-Tests: `uiFlowTest.c` (Tactical's and Modern's menu and settings screens open in the style; the layout check covers
-them).
+**The strip, the title and the soft keys (update, 2026-11-30).** The colors alone left every screen's top and foot the
+standard ones. Now, on a color display at least 200 px high (`UI_TALL_PX`), in the same heights as the standard strip
+and title row, so every list keeps its rows (`ui_w2_style_top`, `ui_draw_hint`):
+
+| | Tactical | Modern |
+|---|---|---|
+| Status strip | PT inverted (or the state: TX, RX, NO TX, SCAN), the power boxed, the mode; BAT nn% right, inverted when low | the tower and bars, the state as a chip in its banner color (TX blue, RX amber, NO TX red, SCAN gray), the clock in the middle with GPS time, the key lock and the battery right |
+| Title row | the title in the ink, a 2 px rule under it | the title centered on the header band |
+| Lists | as standard, inverted selection | rows 8 px taller, a rule under each, the text inset, no shortcut digit (the digit keys still work), a chevron on rows that open more; a flat blue selection |
+| Hints | an inverted bar | Modern's blue bar, white text; the two groups centered in its halves when they fit |
+
+Modern's strip and title sit on a dark slate header band (#1C2733, white on it) in both modes: a public-safety
+portable's look (Will chose it, 2026-11-30). Its lists show about 8 rows on the 240x320 panel instead of 12. Both bars
+set the Back group apart with a rule. The strip leaves out what the standard one shows beside these (the
+unread count, GPS, the scan list's name, MON, DUAL, IP): the style's Home shows its own facts.
+
+**Set on the radio.** Settings > Display > Display style (Standard, Tactical, Modern), after the standard rows so they
+keep their places. A change is written back to key 0x8029 by a storage job (`style_write_job`), so the CPS reads it and
+a power cycle keeps it; a codeplug landing sets the value it holds and writes nothing (an absent or out-of-range key
+reads as Standard). Color displays only. Cost: the row and the job, a few hundred bytes of flash, one byte of RAM.
+
+Tests: `uiFlowTest.c` (Tactical's and Modern's menu and settings screens open in the style; Tactical's strip; Modern's
+RX chip; the style set from Settings > Display; the layout check covers them), `radioCoreTest.c` `test_w2_style_keys`
+(a style set on the radio is written once; a codeplug's own, out of range included, never is).
 
 
 ## 34. RadioWorks Firmware: its name, and the CPS ships it

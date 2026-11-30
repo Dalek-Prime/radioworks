@@ -499,6 +499,125 @@ static void fut_home(const radio_view_t *v, const ui_state_t *s, const w2_pal_t 
 	style_toast(s, p, false);
 }
 
+// --- Every other screen's top (w2wfp.md 33) ---
+
+// A word in a solid block the strip's height (Tactical: inverted; Modern: a rounded chip in its banner colors)
+static int strip_chip(const font_t *f, int x, int h, const char *word, color_t bg, color_t fg, bool round)
+{
+	int w = gfx_text_width(f, word) + 8;
+	if (round)
+		gfx_round_fill(x, 0, w, h, bg);
+	else
+		gfx_fill(x, 0, w, h, bg);
+	gfx_text(f, x + 4, (h - f->h + 1) / 2, word, fg);
+	return x + w;
+}
+
+// Modern's header band (w2wfp.md 33): a dark slate in both modes, white on it, the green of Dark mode's bars
+static const w2_pal_t fut_band = {
+	RGB565(28, 39, 51), RGB565(255, 255, 255), RGB565(110, 120, 130), RGB565(151, 196, 89),
+	RGB565(239, 159, 39), RGB565(65, 36, 2), RGB565(226, 75, 74), RGB565(255, 255, 255),
+	RGB565(47, 111, 208), RGB565(255, 255, 255), RGB565(95, 94, 90), RGB565(255, 255, 255)
+};
+
+int ui_w2_style_top(const radio_view_t *v, const ui_state_t *s, radio_state_t st, const char *prefix, const char *name)
+{
+	const w2_pal_t *p = style_pal(s->w2_style);
+	if (p != NULL && s->w2_style == UI_W2_STYLE_MODERN)
+		p = &fut_band;
+	const ui_layout_t *L = &ui_layout;
+	if (p == NULL || gfx_bpp() == 1 || gfx_height() < UI_TALL_PX)
+		return -1;
+	const font_t *f = L->small;
+	int w = gfx_width(), h = L->strip_h, ty = (h - f->h + 1) / 2;
+	bool tac = s->w2_style == UI_W2_STYLE_TACTICAL;
+	char buf[16];
+	sbuf_t b;
+	ui_w2_facts_t fa;
+	ui_w2_facts(v, s, &fa);
+	// The state as the standard strip says it (P5: the word, never the color alone)
+	const char *word = NULL;
+	color_t cb = p->ink, cf = p->bg;
+	if (st == RS_TX) {
+		word = "TX";
+		cb = p->tx_bg;
+		cf = p->tx_fg;
+	} else if (st == RS_RX || (st == RS_IDLE && v->monitor && v->ch.mode != RADIO_MODE_DMR)) {
+		word = "RX";
+		cb = p->rx_bg;
+		cf = p->rx_fg;
+	} else if (st == RS_TX_DENIED) {
+		word = TR(TOP_STATE_NO_TX, "NO TX");
+		cb = p->em_bg;
+		cf = p->em_fg;
+	} else if (fa.scan) {
+		word = TR(TOP_CHIP_SCAN, "SCAN");
+		cb = p->sc_bg;
+		cf = p->sc_fg;
+	}
+	gfx_fill(0, 0, w, h, p->bg);
+	int rx = w;
+	if (tac) {
+		// PT (or the state) inverted, the power boxed, the mode; the battery right, inverted when low
+		int x = strip_chip(f, 0, h, word != NULL ? word : "PT", p->ink, p->bg, false) + 6;
+		int pw = gfx_text_width(f, fa.power) + 6;
+		gfx_rect(x, 0, pw, h, p->ink);
+		gfx_text(f, x + 3, ty, fa.power, p->ink);
+		gfx_text(f, x + pw + 6, ty, fa.proto, p->ink);
+		if (!s->no_battery) {
+			sb_init(&b, buf, sizeof buf);
+			sb_str(&b, TR(W2_STYLE_BAT, "BAT "));
+			sb_u32(&b, s->battery_pct, 1);
+			sb_chr(&b, '%');
+			if (batt_low(v, s))
+				strip_chip(f, w - gfx_text_width(f, buf) - 8, h, buf, p->ink, p->bg, false);
+			else
+				gfx_text(f, w - gfx_text_width(f, buf) - 2, ty, buf, p->ink);
+		}
+	} else {
+		// The tower and bars, the state chip; the clock in the middle; the lock and the battery right
+		int x = 0;
+		if (h >= 17)
+			fut_signal(0, (h - 16) / 2, fa.bars, p);
+		x = 38;
+		if (word != NULL)
+			strip_chip(f, x, h, word, cb, cf, true);
+		if (fa.clock) {
+			sb_init(&b, buf, sizeof buf);
+			sb_u32(&b, fa.hh, 2);
+			sb_chr(&b, ':');
+			sb_u32(&b, fa.mm, 2);
+			gfx_text(f, center_x(f, buf), ty, buf, p->ink);
+		}
+		if (!s->no_battery) {
+			rx -= 30;
+			gfx_icon_battery(rx, (h - 12) / 2, 28, 12, s->battery_pct, p->ink, batt_low(v, s) ? p->em_bg : p->accent);
+		}
+		if (h >= 17 && s->locked) {
+			rx -= 20;
+			icon_lock(rx, (h - 16) / 2, p->ink, p->bg);
+		}
+	}
+	if (prefix == NULL && name == NULL)
+		return h;
+	// The title row: Tactical's with its two-pixel rule, Modern's on the header band
+	int y = h;
+	color_t dim = ui_col.dim;
+	if (tac) {
+		// Its rule doubled, as Home's: an inverted title would run into the inverted selection under it
+		gfx_fill(0, y, w, f->h + 2, p->bg);
+		ui_draw_title(f, 0, y, w, prefix, name, p->ink);
+		gfx_fill(0, y + f->h, w, 2, p->ink);
+	} else {
+		// On the band, under the strip: the band itself ends the header, no rule
+		gfx_fill(0, y, w, f->h + 2, p->bg);
+		ui_col.dim = p->dim;
+		ui_draw_title(f, 0, y, w, prefix, name, p->ink);
+	}
+	ui_col.dim = dim;
+	return y + f->h + 2;
+}
+
 bool ui_w2_style_home(const radio_view_t *v, const ui_state_t *s)
 {
 	const w2_pal_t *p = style_pal(s->w2_style);

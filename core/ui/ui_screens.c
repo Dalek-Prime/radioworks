@@ -36,7 +36,8 @@ static bool ui_strip_fill;
 // highlight color, so nothing but red reaches the eye
 #if CONFIG_W2_STYLES
 static uint8_t ui_menu_style;	// W2WFP: UI_W2_STYLE_*, the menus' look (ui_style_set)
-static bool ui_round_focus;	// ... Modern's: the selection a rounded bar (w2wfp.md 33)
+static bool ui_modern_lists;	// ... Modern's lists: taller rows, rules between them, no numbers (w2wfp.md 33)
+static int8_t ui_row_extra;	// the pixels Modern adds to ui_layout.row_h (kept over ui_layout_init)
 #endif
 
 static void accent_apply(void)
@@ -100,7 +101,9 @@ void ui_theme_set(uint8_t theme)
 	ui_theme = theme;
 #if CONFIG_W2_STYLES
 	gfx_text_upper(false);	// (a style's capitals and rounded bars: only where its colors are set, below)
-	ui_round_focus = false;
+	ui_modern_lists = false;
+	ui_layout.row_h -= ui_row_extra;	// Modern's taller rows only where its lists are drawn (below)
+	ui_row_extra = 0;
 #endif
 	if (gfx_bpp() == 1)
 		return;		// ink on paper whatever the theme
@@ -163,7 +166,10 @@ void ui_theme_set(uint8_t theme)
 #if CONFIG_W2_STYLES
 	// W2WFP (w2wfp.md 33): a display style recolors every screen, not only Home (Bright mode and Dark mode only)
 	gfx_text_upper(ui_w2_style_colors(ui_menu_style, theme == UI_THEME_LIGHT, &ui_col));
-	ui_round_focus = ui_menu_style == UI_W2_STYLE_MODERN;
+	ui_modern_lists = ui_menu_style == UI_W2_STYLE_MODERN && (theme == UI_THEME_LIGHT || theme == UI_THEME_DARK) &&
+		gfx_height() >= UI_TALL_PX;
+	ui_row_extra = ui_modern_lists ? 8 : 0;
+	ui_layout.row_h += ui_row_extra;
 #endif
 }
 
@@ -282,6 +288,9 @@ void ui_layout_init(void)
 	L->activity_y = y;
 	L->activity_h = L->hint_y - y;
 	L->row_h = L->small->h + (w >= 220 ? 6 : tall ? 3 : h >= 100 ? 1 : 0);
+#if CONFIG_W2_STYLES
+	L->row_h += ui_row_extra;	// W2WFP Modern's taller rows, kept over a new layout
+#endif
 }
 
 // --- shared pieces ---
@@ -425,6 +434,13 @@ static bool strip_fits(const font_t *f, int lx, int rx, const char *word)
 static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t *s, const char *prefix, const char *name)
 {
 	ui_strip_draws++;
+#if CONFIG_W2_STYLES
+	{
+		int sy = ui_w2_style_top(v, s, st, prefix, name);
+		if (sy >= 0)
+			return sy;
+	}
+#endif
 	const ui_layout_t *L = &ui_layout;
 	const font_t *f = L->small;
 	int w = gfx_width();
@@ -815,6 +831,17 @@ void ui_draw_hint(const char *text, bool toast)
 		}
 		return;
 	}
+	bool bar = false;
+#if CONFIG_W2_STYLES
+	// W2WFP (w2wfp.md 33): the hints as the style's soft-key bar: Tactical inverted, Modern in its blue, the Back group
+	// apart from the rest by a rule
+	if (gfx_bpp() != 1 && ui_menu_style != UI_W2_STYLE_STANDARD &&
+	    (ui_theme == UI_THEME_LIGHT || ui_theme == UI_THEME_DARK)) {
+		bar = true;
+		bg = ui_menu_style == UI_W2_STYLE_TACTICAL ? ui_col.fg : RGB565(47, 111, 208);
+		fg = ui_menu_style == UI_W2_STYLE_TACTICAL ? ui_col.bg : RGB565(255, 255, 255);
+	}
+#endif
 	gfx_fill(0, L->hint_y, w, gfx_height() - L->hint_y, bg);
 	if (gfx_bpp() == 1)
 		gfx_hline(0, L->hint_y, w, ui_col.line);
@@ -843,9 +870,21 @@ void ui_draw_hint(const char *text, bool toast)
 	int margin = lw + (rw && lw ? f->w : 0) + rw <= w - 2 ? 1 : 0;
 	if (rw > w - 2 * margin)
 		rw = w - 2 * margin;
+#if CONFIG_W2_STYLES
+	// Modern: two soft keys, each word centered in its half of the bar (Back on the right), when both fit
+	if (bar && ui_menu_style == UI_W2_STYLE_MODERN && left[0] && right[0] && lw <= w / 2 - 4 && rw <= w / 2 - 4) {
+		gfx_text(f, (w / 2 - lw) / 2, L->hint_y, left, fg);
+		gfx_text(f, w / 2 + (w / 2 - rw) / 2, L->hint_y, right, fg);
+		gfx_vline(w / 2, L->hint_y + 2, gfx_height() - L->hint_y - 4, fg);
+		return;
+	}
+#endif
 	if (right[0]) {
 		gfx_text_fit(f, right, rw, fit, sizeof fit);
-		gfx_text(f, w - margin - gfx_text_width(f, fit), L->hint_y, fit, fg);
+		int bx = w - margin - gfx_text_width(f, fit);
+		gfx_text(f, bx, L->hint_y, fit, fg);
+		if (bar && left[0])
+			gfx_vline(bx - f->w / 2 - 1, L->hint_y + 2, gfx_height() - L->hint_y - 4, fg);
 	}
 	if (left[0]) {
 		gfx_text_fit(f, left, w - 2 * margin - (right[0] ? rw + f->w : 0), fit, sizeof fit);
@@ -3897,11 +3936,6 @@ void ui_draw_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l
 			vfg = ui_col.warn;
 		if (focus) {
 			color_t bg = (it.flags & UI_ITEM_EDIT) ? ui_col.warn : ui_col.focus;
-#if CONFIG_W2_STYLES
-			if (ui_round_focus)
-				gfx_round_fill(1, ry, w - 2, L->row_h, bg);	// W2WFP Modern (w2wfp.md 33)
-			else
-#endif
 			gfx_fill(0, ry, w, L->row_h, bg);
 			fg = gfx_bpp() == 1 ? ui_col.bg : (it.flags & UI_ITEM_EDIT) ? ui_col.pill_dark_fg : ui_col.focus_fg;
 			vfg = fg;
@@ -3909,7 +3943,25 @@ void ui_draw_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l
 		int x = 1;
 		if (gfx_bpp() == 1 && !focus)
 			x = gfx_text(f, 0, ry + pad, " ", fg);
-		if (it.num) {
+		bool num = it.num != 0;
+#if CONFIG_W2_STYLES
+		if (ui_modern_lists) {
+			// W2WFP Modern (w2wfp.md 33): a rule under each row, the text inset, no shortcut digit (the digit keys
+			// still open the row), and a chevron on a row that opens more (no value, not information)
+			if (!focus && r + 1 < rows && top + r + 1 < l->count)
+				gfx_hline(6, ry + L->row_h - 1, w - 12, ui_col.line);
+			x = 6;
+			num = false;
+			if (it.value[0] == 0 && !(it.flags & (UI_ITEM_INFO | UI_ITEM_DIM))) {
+				int cx = w - 12, cy = ry + L->row_h / 2;
+				for (int k = 0; k < 4; k++) {
+					gfx_fill(cx + k, cy - 4 + k, 2, 1, focus ? fg : ui_col.dim);
+					gfx_fill(cx + k, cy + 4 - k, 2, 1, focus ? fg : ui_col.dim);
+				}
+			}
+		}
+#endif
+		if (num) {
 			char n[3] = { it.num, ' ', 0 };
 			x = gfx_text(f, x, ry + pad, n, focus ? fg : (gfx_bpp() == 1 ? fg : ui_col.dim));
 		}
@@ -3923,7 +3975,12 @@ void ui_draw_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l
 		} else {
 			str_copy(val, sizeof val, it.value);
 		}
-		row_text(f, x, ry + pad, w, it.label, val, fg, vfg, (it.flags & UI_ITEM_PREVIEW) != 0);
+		int rw = w;
+#if CONFIG_W2_STYLES
+		if (ui_modern_lists)
+			rw = w - (it.value[0] ? 6 : 20);	// the value inset as the label is; room for the chevron
+#endif
+		row_text(f, x, ry + pad, rw, it.label, val, fg, vfg, (it.flags & UI_ITEM_PREVIEW) != 0);
 	}
 	// Scroll marks: more above / below
 	if (top > 0)

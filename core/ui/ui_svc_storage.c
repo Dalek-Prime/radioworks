@@ -426,6 +426,7 @@ static uint8_t w2_home;		// W2WFP: UI_SET_W2_HOME, RAM only, the codeplug is its
 static uint8_t w2_tg;		// W2WFP: UI_SET_W2_TG, the same
 #if CONFIG_W2_STYLES
 static uint8_t w2_style;	// W2WFP: UI_SET_W2_STYLE and UI_SET_W2_UTC_OFF, the same (w2wfp.md 30)
+static bool w2_style_dirty;	// set on the radio, not yet in the codeplug (style_write_job)
 static int8_t w2_utc_off;
 #endif
 
@@ -468,6 +469,12 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 #if CONFIG_W2_STYLES
 	if (id == UI_SET_W2_STYLE) {
 		w2_style = (uint8_t)(value >= 0 && value <= 2 ? value : 0);
+		// Chosen on the radio (Settings > Display): written back to the codeplug's key, so the CPS reads it and a
+		// power cycle keeps it. A codeplug landing sets the value it holds, which needs no write
+		uint8_t stored = 0;
+		if (codeplug_kv_get(CODEPLUG_KEY_W2_STYLE, &stored, 1) < 1 || stored > 2)
+			stored = 0;	// absent or out of range: Standard, as w2_ui_keys reads it
+		w2_style_dirty = stored != w2_style;
 		return true;
 	}
 	if (id == UI_SET_W2_UTC_OFF) {
@@ -875,6 +882,9 @@ static void zone_edit_job(void *ctx);
 #if CONFIG_KEY_ASSIGN
 static void key_write_job(void *ctx);
 #endif
+#if CONFIG_W2_STYLES && CONFIG_KEY_ASSIGN
+static void style_write_job(void *ctx);
+#endif
 static void (*const cp_jobs[])(void *ctx) = {
 	save_channel_job, write_channel_job, name_job,
 #if CONFIG_DMR
@@ -888,6 +898,9 @@ static void (*const cp_jobs[])(void *ctx) = {
 #endif
 #if CONFIG_KEY_ASSIGN
 	key_write_job,
+#endif
+#if CONFIG_W2_STYLES && CONFIG_KEY_ASSIGN
+	style_write_job,
 #endif
 };
 
@@ -1790,11 +1803,29 @@ static void key_write_job(void *ctx)
 	}
 }
 
+#if CONFIG_W2_STYLES
+static void style_write_job(void *ctx)
+{
+	(void)ctx;
+	uint8_t v = w2_style;	// the latest choice, also when the job waited for the foreign codeplug question
+	if (!codeplug_kv_set(CODEPLUG_KEY_W2_STYLE, &v, 1)) {
+		save_failed(TRN(STORE_ERR_STYLE_NOT_SAVED, "Couldn't save the style: for now only"));
+	}
+}
+#endif
+
 void ui_svc_keys_poll(void)
 {
 	if (!key_loaded) {
 		key_load();
 	}
+#if CONFIG_W2_STYLES
+	if (w2_style_dirty && !job_busy()) {
+		if (cp_post(style_write_job))
+			w2_style_dirty = false;
+		return;
+	}
+#endif
 	if (key_dirty) {
 		if (job_busy()) {
 			return;

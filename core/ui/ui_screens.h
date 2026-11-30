@@ -325,6 +325,10 @@ bool ui_w2_style_colors(uint8_t style, bool bright, ui_colors_t *c);
 // Home in the style s->w2_style. false: nothing drawn (Standard, or a theme a style doesn't take: high contrast,
 // night red), the standard Home is drawn instead
 bool ui_w2_style_home(const radio_view_t *v, const ui_state_t *s);
+// W2WFP (w2wfp.md 33): every other screen's status strip and title row in the style, the same height as the standard
+// ones so lists keep their rows; the y under them, or -1 when the standard top is drawn (Standard, a theme the style
+// doesn't take, a short or 1 bpp display)
+int ui_w2_style_top(const radio_view_t *v, const ui_state_t *s, radio_state_t st, const char *prefix, const char *name);
 // The received emergency screen in the style; false as above
 bool ui_w2_style_emergency(const radio_view_t *v, const ui_state_t *s, uint32_t id, const char *name);
 #endif
