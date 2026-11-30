@@ -19,6 +19,7 @@ import { readHeader } from "./iddb.js";
 import { decodeKpg, encodeKpg, syncKpg } from "./kpg.js";
 import { decodeContactModes, encodeContactModes, idOutOfRange, decodeContactSystems, encodeContactSystems } from "./contactmodes.js";
 import { decodeNxdnAlias, encodeNxdnAlias } from "./nxdnalias.js";
+import { decodeFolders, encodeFolders } from "./contactfolders.js";
 import { decodeScans, encodeScans, scanEntries, tidyScanLists, LISTS_MAX as SCAN_LISTS_MAX, CHANNELS_MAX as SCAN_CHANNELS_MAX } from "./scanlists.js";
 import { decodeArea, keyValid, recordValid, KEYS, RECORD_KEYS, getValue, setValue, deleteValue, dedupe, putArea } from "./kv.js";
 import { decodeModes, encodeModes, syncModes, removeModes, validateModes, modeAreaUse, MODE_LIMITS } from "./channelmodes.js";
@@ -75,6 +76,7 @@ export function decode(image) {
 	decodeScans(m, b);	// W2WFP: scan lists, and the list each zone scans
 	decodeContactModes(m, b);	// W2WFP: each contact's mode
 	decodeContactSystems(m, b);	// W2WFP: each contact's trunked system
+	decodeFolders(m, b);	// W2WFP: talkgroup and contact folders, radios' zones, channels' contact lists
 	decodeNxdnAlias(m, b);	// W2WFP: the NXDN alias
 	return m;
 }
@@ -185,6 +187,7 @@ export function encode(m) {
 	encodeScans(m, b);	// W2WFP: scan lists, after the channels have their numbers
 	encodeContactModes(m, b);	// W2WFP: each contact's mode, after the contacts have their numbers
 	encodeContactSystems(m, b);	// W2WFP: each contact's trunked system
+	encodeFolders(m, b, LIMITS);	// W2WFP: folders, zones, contact lists
 	encodeNxdnAlias(m, b);	// W2WFP: the NXDN alias
 	m.vfo.forEach((c, i) => c && putChannel(b.subarray(VFO[i], VFO[i] + CH_SIZE), c));
 

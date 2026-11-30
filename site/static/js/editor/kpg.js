@@ -10,6 +10,7 @@
 //     An entry that differs from its personality (its own name or Scan Add) is a linked copy (codeplug/kpg.js).
 // ctx: { model, t, h, button, change, openChannel }
 
+import { contactListEdit } from "./talkgroups.js";
 import { newChannel, newContact, remove, numberAll } from "../codeplug/model.js";
 import { setKind, newSystem, syncModes } from "../codeplug/channelmodes.js";
 import { typeRow } from "../codeplug/modes.js";
@@ -391,6 +392,7 @@ export function personalityTab(ctx) {
 		misfits.length ? h("div", { class: "w2-note" }, h("p", { class: "small" }, t("editor.w2k.misfits", { n: misfits.length, proto: t("editor.w2k.proto_" + s.proto) })),
 			button(t("editor.w2k.misfits_move"), () => edit(null, () => placeAll(m, misfits, -1)), { quiet: true })) : null,
 		trunked && per ? talkgroupEdit(ctx, s, per, edit) : null,
+		per ? h("div", { class: "w2-box" }, h("h4", {}, t("editor.w2c.clist_title"), h("span", { class: "small muted" }, `  ${per.name}`)), contactListEdit(ctx, per, edit)) : null,
 		h("p", { class: "small muted" }, t(trunked ? "editor.w2k.tg_help" : "editor.w2k.edit_help")));
 
 	return h("div", { class: "w2-kpg" }, left, h("div", { class: "w2-col" }, general, trunking, pers));

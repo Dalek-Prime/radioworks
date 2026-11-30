@@ -899,3 +899,48 @@ Tests: `tests/host/voiceAudioTest.c` (each style's gain at 150 Hz, 1 kHz and 3.4
 gate, the floors), `micGainTest.c` (sensitivity plus gain), `radioFeaturesTest.c` test_rx_sens (FM),
 `radioCoreTest.c` test_dmr_rx (a weak and a strong DMR call with Local), `uiFlowTest.c` (the Audio group),
 `site/tests/w2wfp.test.mjs` (the keys round-trip).
+
+## 37. Talkgroups and Contacts: folders
+
+The Codeplug Editor splits the contact table into two tabs. **Talkgroups** shows the group and all call contacts
+(what a channel calls and listens to); **Contacts** shows the private ones (radios). The table itself stays one table
+in the codeplug, as the radio and every other tool read it; it is still there as an advanced tab (Contact table).
+
+### 37.1 The tree
+
+Each tab is a tree: **Conventional** and **Trunked**, then folders. In Trunked each trunked system (from Mode/Channel)
+is a folder. Inside either, an entry is a **group** (a folder of talkgroups or radios, named, e.g. "MHB") or a
+**single** talkgroup or radio.
+
+| Selected | The right side |
+|---|---|
+| Conventional, or a trunked system | New: a single entry or a group, made there |
+| A group | Its name, mode (conventional only) and, for talkgroups, a timeslot for all (or each its own); for radios, a zone to set on all. Its members in a table (number, name, timeslot or zone, what uses each talkgroup), Add a range (talkgroups, up to 100 at a time), Delete the group (its members go too; Undo brings them back), and New, which adds to the group |
+| A single entry | Name, number, mode (a conventional single only), timeslot or zone, the group it is in (None: single), Delete |
+
+A group gives its members its mode and trunked system, and when set its timeslot. A number is checked against the
+mode's range (contactmodes.js `ID_RANGES`): DMR talkgroups and unit IDs 1-16,777,215, P25 talkgroups 1-65,535 and unit
+IDs 1-16,777,215, NXDN groups 1-65,535 and units 1-65,519. The radio still names a call from every contact as before
+(20, 28).
+
+### 37.2 Stored
+
+In the settings area, never in the contact records (a codeplug read by another tool shows the same contacts):
+
+| Key | What |
+|---|---|
+| 0x8034 | The folders: a count, then per folder flags (bit 0 radios, else talkgroups; bits 1-2 the mode, 0 any, 1 DMR, 2 NXDN, 3 P25; bits 3-4 the timeslot, 0 each its own), the trunked system's number (0 none), the name's length and its UTF-8 bytes (16 at most). 100 folders at most |
+| 0x8035 | Byte n-1: contact n's folder + 1, 0 none (a single) |
+| 0x8036 | Byte n-1: radio contact n's zone + 1, 0 none |
+| 0x8037 | Byte n-1: channel n's contact list (a radios folder + 1) in bits 0-6, bit 7 private calls from it |
+
+Each is cut after its last byte that isn't 0 and absent when none is used. An older codeplug has none of them: every
+talkgroup and radio is a single in Conventional, or in its system where 0x8028 names one.
+
+### 37.3 A channel's contact list
+
+Mode/Channel shows, for the personality selected, **Contact list** (a group of radios, or None) and **Private calls
+from this list**. Stored in 0x8037. The radio doesn't read it yet: it names calls from every contact as before, and its
+private call picker is unchanged. Reading it (the picker offering the channel's list, with MDC IDs later) is the next
+step.
+

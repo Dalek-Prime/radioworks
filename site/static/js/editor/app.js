@@ -14,6 +14,8 @@ import { decode, encode, empty, remove, validate, newChannel, newContact, number
 import { LIMITS, decodeGeneral, decodeKeys, KEY_FNS, KEY_FN_RETIRED, KEY_FN_PRESS_ONLY, KEY_FN_HOLD_ONLY } from "../codeplug/records.js";
 import { personalityTab, zoneChannelTab } from "./kpg.js";
 import { scanTab } from "./scan.js";
+import { talkgroupsTab } from "./talkgroups.js";
+import { isTalkgroup } from "../codeplug/contactfolders.js";
 import { CpsSerial, TransportError, estimate, keepIdentity, IDENTITY, iddbRanges } from "../codeplug/transport.js";
 import { FastError } from "../codeplug/fastlink.js";
 import { areaForWrite, KEYS, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS } from "../codeplug/kv.js";
@@ -36,7 +38,8 @@ import { updateFor } from "../flasher/version.js";
 const EQ_STYLES = ["flat", "clear", "bright", "bass", "warm", "lowcut"];
 
 // W2WFP: no Channels tab; channels are edited in their systems (System/Channel)
-const TABS = ["radio", "w2pers", "w2zone", "w2scan", "zones", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "iddb", "problems"];
+// W2WFP (w2wfp.md 37): Talkgroups and Contacts are the contact table as folders; the table itself is an advanced tab
+const TABS = ["radio", "w2pers", "w2zone", "w2scan", "zones", "talkgroups", "w2contacts", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "iddb", "problems"];
 const TABLE_MAX = { channels: LIMITS.channels, zones: LIMITS.zones, contacts: LIMITS.contacts, rxLists: LIMITS.rxLists, dtmfContacts: LIMITS.dtmfContacts, aprs: LIMITS.aprs };
 
 const S = {
@@ -135,6 +138,7 @@ function refresh() {
 	renderToolbar(errors);
 	const counts = {
 		channels: S.model.channels.length, zones: S.model.zones.length, contacts: S.model.contacts.length,
+		talkgroups: S.model.contacts.filter(isTalkgroup).length, w2contacts: S.model.contacts.filter((c) => !isTalkgroup(c)).length,
 		rxLists: S.model.rxLists.length, dtmfContacts: S.model.dtmfContacts.length, aprs: S.model.aprs.length,
 		systems: S.model.systems?.length || 0, iddb: S.model.iddb?.count || 0, problems: p.length,
 	};
@@ -197,6 +201,10 @@ function renderView(p) {
 	if (tab === "w2pers") return view.replaceChildren(personalityTab(kpgCtx()));	// W2WFP: KPG-style screens
 	if (tab === "w2zone") return view.replaceChildren(zoneChannelTab(kpgCtx()));
 	if (tab === "w2scan") return view.replaceChildren(scanTab(kpgCtx()));	// W2WFP: scan lists
+	if (tab === "talkgroups" || tab === "w2contacts") {	// W2WFP (w2wfp.md 37)
+		const tools = tab === "talkgroups" ? h("div", { class: "w2-btns" }, button(t("editor.w2c.import_tg"), () => openRrImport(api()), { quiet: true })) : null;
+		return view.replaceChildren(...[tools, talkgroupsTab(kpgCtx(), tab === "talkgroups" ? "tg" : "unit")].filter(Boolean));
+	}
 	if (tab === "iddb") return view.replaceChildren(extensions.iddbTab(api()));
 	if (tab === "systems") return view.replaceChildren(systemsTab(api(), features()));
 	if (tab === "problems") return view.replaceChildren(problemsTab(p));
@@ -1256,7 +1264,7 @@ function upgradeIddb() {
 }
 
 // W2WFP: the raw Zones and Systems tabs shown, remembered in this browser (w2wfp.md 21)
-const ADVANCED_TABS = ["zones", "systems"];
+const ADVANCED_TABS = ["zones", "systems", "contacts"];
 function advancedPref(v) {
 	const k = "w2wfp-editor-advanced-tabs";
 	try {

@@ -733,3 +733,62 @@ test("display styles: Bright / Dark mode is keyfn_t 22, after Night mode and Sca
 	assert.equal(KEY_FNS.indexOf("brightDark"), 22);
 	assert.ok(KEY_FNS.indexOf("brightDark") > KEY_FNS.indexOf("nightMode"));
 });
+
+test("talkgroup and contact folders (w2wfp.md 37): keys 0x8034-0x8037 round-trip; the contact records are left as they were", async () => {
+	const { empty, decode, encode, newContact, newChannel, remove } = await import("../static/js/codeplug/model.js");
+	const { decodeArea, getValue } = await import("../static/js/codeplug/kv.js");
+	const { KEY_FOLDERS, KEY_CFOLDER, KEY_CZONE, KEY_CH_CLIST, newFolder, removeFolder, isTalkgroup } =
+		await import("../static/js/codeplug/contactfolders.js");
+	const m = empty();
+	const mhb = newFolder({ name: "MHB", kind: "tg", mode: "dmr", ts: 2 });
+	const fire = newFolder({ name: "Fire units", kind: "unit", mode: "nxdn" });
+	m.folders = [mhb, fire];
+	for (let n = 1; n <= 6; n++) m.contacts.push(newContact({ name: `MHB ${n}`, id: n, type: "group", timeslot: 2, mode: "dmr", folder: mhb }));
+	m.contacts.push(newContact({ name: "Statewide", id: 3136, type: "group", mode: "dmr" }));
+	const z = { name: "Fire", channels: [] };
+	m.zones.push(z);
+	m.contacts.push(newContact({ name: "Engine 1", id: 1101, type: "private", mode: "nxdn", folder: fire, zone: z }));
+	m.contacts.push(newContact({ name: "Will", id: 3105678, type: "private", mode: "dmr" }));
+	const ch = newChannel({ name: "Fire Ground", rxHz: 460575000, txHz: 460575000 });
+	ch.clist = fire;
+	ch.privCalls = true;
+	m.channels.push(ch);
+	z.channels.push(ch);
+	const plain = encode(empty());
+	const img = encode(m);
+	const e = decodeArea(img.bytes).entries;
+	assert.equal(getValue(e, KEY_FOLDERS)[0], 2);
+	assert.deepEqual([...getValue(e, KEY_CFOLDER)], [1, 1, 1, 1, 1, 1, 0, 2]);
+	assert.deepEqual([...getValue(e, KEY_CZONE)], [0, 0, 0, 0, 0, 0, 0, 1]);
+	assert.deepEqual([...getValue(e, KEY_CH_CLIST)], [0x82]);
+	const d = decode(img);
+	assert.deepEqual(d.folders.map((f) => [f.name, f.kind, f.mode, f.ts]), [["MHB", "tg", "dmr", 2], ["Fire units", "unit", "nxdn", 0]]);
+	assert.deepEqual(d.contacts.filter((c) => c.folder === d.folders[0]).map((c) => c.id), [1, 2, 3, 4, 5, 6]);
+	assert.equal(d.contacts.find((c) => c.id === 1101).folder, d.folders[1]);
+	assert.equal(d.contacts.find((c) => c.id === 1101).zone, d.zones[0]);
+	assert.equal(d.contacts.find((c) => c.id === 3136).folder, undefined, "a single stays single");
+	assert.equal(d.channels[0].clist, d.folders[1]);
+	assert.equal(d.channels[0].privCalls, true);
+	assert.deepEqual(d.contacts.filter(isTalkgroup).length, 7);
+	// The contact records themselves are what they would be without folders: the radio reads them as before
+	const n = new Map(d.contacts.map((c) => [c.number, c]));
+	for (const c of d.contacts) {
+		assert.ok(n.get(c.number) === c);
+		assert.equal(typeof c.id, "number");
+	}
+	const bare = empty();
+	bare.contacts = m.contacts.map((c) => newContact({ name: c.name, id: c.id, type: c.type, timeslot: c.timeslot, mode: c.mode }));
+	bare.zones.push({ name: "Fire", channels: [] });
+	const bareImg = encode(bare);
+	const { CONTACTS } = await import("../static/js/codeplug/records.js");	// the open-firmware contact table
+	assert.deepEqual(img.bytes.slice(CONTACTS, CONTACTS + 24 * 9), bareImg.bytes.slice(CONTACTS, CONTACTS + 24 * 9));
+	assert.ok(plain);
+	// A group deleted takes its members and leaves no channel naming it; nothing left, the keys go
+	removeFolder(d, d.folders[1], (cs) => remove(d, "contacts", cs));
+	assert.equal(d.channels[0].clist, null);
+	assert.equal(d.contacts.some((c) => c.id === 1101), false);
+	removeFolder(d, d.folders[0], (cs) => remove(d, "contacts", cs));
+	d.channels[0].privCalls = false;
+	const e2 = decodeArea(encode(d).bytes).entries;
+	for (const k of [KEY_FOLDERS, KEY_CFOLDER, KEY_CZONE, KEY_CH_CLIST]) assert.equal(getValue(e2, k), null, k.toString(16));
+});

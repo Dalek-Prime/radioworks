@@ -57,6 +57,11 @@
 #define CODEPLUG_KEY_W2_RX_SENS		0x802Fu	// enum: Receive sensitivity, 0 Normal, 1 Medium, 2 Low, 3 Local
 #define CODEPLUG_KEY_W2_EQ_RX		0x8030u	// enum: the speaker's EQ style, VOICE_EQ_* 0..5
 #define CODEPLUG_KEY_W2_EQ_TX		0x8031u	// enum: the microphone's EQ style, the same
+// W2WFP talkgroup and contact folders (w2wfp.md 37): the editor's; the contact records are unchanged
+#define CODEPLUG_KEY_W2_FOLDERS		0x8034u	// bytes: the folders (the editor's, the radio doesn't read it)
+#define CODEPLUG_KEY_W2_CFOLDER		0x8035u	// bytes: byte n - 1 is contact n's folder + 1 (the editor's)
+#define CODEPLUG_KEY_W2_CZONE		0x8036u	// bytes: byte n - 1 is contact n's zone + 1 (the editor's)
+#define CODEPLUG_KEY_W2_CH_CLIST	0x8037u	// bytes: byte n - 1 is channel n's contact list + 1 in bits 0-6, bit 7 private calls
 #define CODEPLUG_KEY_W2_CONTACT_SYS	0x8028u	// bytes: W2WFP contact n's trunked system, byte n-1: the system's number (1-255), 0 none
 #define CODEPLUG_KEY_W2_ZONE_SCAN	0x8022u	// bytes: byte i is zone i's scan list + 1 (0: the zone's own channels)
 #define CODEPLUG_KEY_W2_BW	0x800Eu	// bytes: the editor's per-system analog bandwidth (w2wfp.md 15), the radio doesn't read it

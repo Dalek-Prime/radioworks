@@ -770,6 +770,24 @@ abbr.gl:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bo
 .w2-rr-paste { width: 100%; min-width: min(640px, 80vw); font: 12px/1.35 ui-monospace, Consolas, monospace; white-space: pre; }
 .w2-rr-sys p { margin: 0.2rem 0; }
 .w2-rr-sys p.notice { margin: 0.4rem 0; }
+/* W2WFP: the Talkgroups and Contacts trees (editor/talkgroups.js, w2wfp.md 37) */
+.w2-tree-rows { display: flex; flex-direction: column; gap: 2px; }
+.w2-tree-row { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; font: inherit; padding: 5px 8px;
+	border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+.w2-tree-row:hover { background: var(--surface-2, #f2f2f2); }
+.w2-tree-row.w2-sel, .w2-tree-row.w2-sel:hover { background: #3d7be0; color: #fff; }
+.w2-twisty { width: 1em; flex: none; color: var(--muted, #666); }
+.w2-tree-row.w2-sel .w2-twisty { color: inherit; }
+.w2-ico-folder, .w2-ico-item { flex: none; width: 14px; height: 11px; }
+.w2-ico-folder { border: 1.5px solid currentColor; border-radius: 1px 3px 2px 2px; opacity: 0.7; }
+.w2-ico-item { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.6; margin: 0 3px; }
+.w2-tree-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w2-tree-count { margin-left: auto; font-size: 0.85em; opacity: 0.75; }
+.w2-tree-empty { margin: 4px 0 0 2rem; }
+.w2-pill { font-size: 0.72em; font-weight: 700; padding: 1px 6px; border-radius: 4px; color: #0d1117; }
+.w2-pill-dmr { background: #79c0ff; } .w2-pill-p25 { background: #d2a8ff; } .w2-pill-nxdn { background: #7ee787; }
+.w2-scroll { overflow-x: auto; }
+.w2-edit input[type=text] { width: 100%; min-width: 6em; }
 .ed-adv { margin-left: auto; align-self: center; display: inline-flex; gap: 4px; align-items: center; }
 
 /* W2WFP RadioWorks home page (docs/spec/w2wfp.md 35) */

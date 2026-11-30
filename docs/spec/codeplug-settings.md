@@ -136,6 +136,10 @@ continuation keeps the reserved bytes and the header length as it found them.
 | 0x802F | Receive sensitivity | enum | W2WFP build: 0 Normal, 1 Medium, 2 Low, 3 Local: the weakest signal that opens the speaker; taken as 0x802D ([w2wfp.md](w2wfp.md) 36) | the radio's own | the W2WFP build |
 | 0x8030 | Speaker EQ | enum | W2WFP build: the EQ style of DMR, P25 and NXDN receive audio, 0 Flat, 1 Clear voice, 2 Bright, 3 Bass boost, 4 Warm, 5 Low cut; taken as 0x802D | the radio's own | the W2WFP build |
 | 0x8031 | Mic EQ | enum | W2WFP build: the same styles on DMR, P25 and NXDN transmit audio; taken as 0x802D | the radio's own | the W2WFP build |
+| 0x8034 | Contact folders | string | W2WFP build: the Talkgroups and Contacts tabs' folders: a count, then per folder flags (bit 0 radios, else talkgroups; bits 1-2 the mode as 0x8025; bits 3-4 the timeslot), its trunked system's number, the name's length and UTF-8 bytes ([w2wfp.md](w2wfp.md) 37); the radio doesn't read it | none | the W2WFP build |
+| 0x8035 | Contact folder | string | W2WFP build: byte n-1 is contact n's folder + 1, 0 none (w2wfp.md 37); the radio doesn't read it | none | the W2WFP build |
+| 0x8036 | Contact zone | string | W2WFP build: byte n-1 is radio contact n's zone + 1, 0 none (w2wfp.md 37); the radio doesn't read it | none | the W2WFP build |
+| 0x8037 | Channel contact list | string | W2WFP build: byte n-1 is channel n's contact list (a radios folder + 1) in bits 0-6, bit 7 private calls from it (w2wfp.md 37.3); the radio doesn't read it yet | none | the W2WFP build |
 | 0x8022 | Zone scan lists | string | W2WFP build: byte i is zone i's scan list + 1, 0 for a zone that scans its own channels ([w2wfp.md](w2wfp.md) 18.2) | none: codeplug data | the W2WFP build |
 | 0x0100 | Systems | record list | 0x0100-0x01FF: system n's record ([channel-modes.md](channel-modes.md) 7.1) | none (codeplug data) | the system's type built |
 | 0x0200 | System entries | record list | 0x0200-0x02FF: a system's sites, channels and plan rows ([channel-modes.md](channel-modes.md) 7.2) | none | the system's type built |

@@ -19,6 +19,8 @@ function snapshot(m) {
 	for (const v of m.vfo) if (v) objects.set(v, copy(v));
 	return { tables, objects, general: { ...m.general }, modeSettings: { ...m.modeSettings }, base: m.base, iddb: m.iddb,
 		w2systems: (m.w2systems || []).map((s) => ({ ...s })),
+		// W2WFP: the talkgroup and contact folders (w2wfp.md 37)
+		folders: (m.folders || []).slice(), folderCopies: new Map((m.folders || []).map((f) => [f, { ...f }])),
 		// W2WFP: the scan lists, each a copy with its own channel array (w2wfp.md 18)
 		scanLists: (m.scanLists || []).slice(), scanCopies: new Map((m.scanLists || []).map((l) => [l, { ...copy(l), p1: { ...l.p1 }, p2: { ...l.p2 } }])) };
 }
@@ -40,6 +42,8 @@ function restore(m, s) {
 	m.base = s.base;
 	m.iddb = s.iddb;
 	m.w2systems = s.w2systems.map((x) => ({ ...x }));	// W2WFP
+	m.folders = s.folders.slice();
+	for (const [f, c] of s.folderCopies) Object.assign(f, c);
 	m.scanLists = s.scanLists.slice();
 	for (const [l, c] of s.scanCopies) {
 		for (const k of Object.keys(l)) if (!(k in c)) delete l[k];

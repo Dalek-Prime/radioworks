@@ -30,10 +30,32 @@ A channel can sit in more than one zone. Change it once in its system, and every
 | **Mode/Channel** | Make systems and their channels. Pick a system on the left, then add or edit channels on the right |
 | **Zone** | Make zones and put channels in them, in the order you want on the knob |
 | **Scan** | Make scan lists (with priority channels) and pick which list each zone scans |
-| **Contacts** | Names for talkgroups and radio IDs. Mark each one DMR, NXDN, P25 or Any |
+| **Talkgroups** | The talkgroups your channels call, in folders: Conventional or Trunked, then a group (like "MHB" with TGs 1-6) or a single talkgroup |
+| **Contacts** | Radios: a unit ID, the name to show for it and its zone, in the same kind of folders. A group of radios can be a channel's contact list |
 | **Problems** | Things the editor found wrong, like a channel with no frequency. Click a problem to jump to it. Fix these before you write |
 
-Click **Show advanced tabs** to see the raw tables (Zones, RX Group Lists, Systems and more). You rarely need them.
+Click **Show advanced tabs** to see the raw tables (Zones, Contact table, RX Group Lists, Systems and more). You rarely
+need them.
+
+## Talkgroups and contacts in folders
+
+Both tabs work like folders on a computer. Pick **Conventional** (or a trunked system under **Trunked**) on the left,
+then use **New** on the right.
+
+- **A group**: tick "A group of talkgroups" (or "A group of radios"), give it a name and a mode, and press Create. Then
+  add talkgroups to it one at a time, or type a range (From 1, To 6) and press **Add a range**.
+- **A single**: leave the box unticked, give it a name and a number, and press Create.
+
+Example: a group **MHB**, mode DMR, timeslot TS2, with TGs 1 to 6. Rename each one in the table (1 Local, 2 Statewide
+and so on). Every talkgroup in the group is DMR on TS2, unless you give one its own timeslot.
+
+On the Contacts tab, a group like **Fire units** holds the radios you want names for. In **Mode/Channel**, pick a
+channel and set its **Contact list** to Fire units. Tick **Private calls from this list** to allow private calls to
+those radios. (The radio still shows names from every contact; using the channel's list for private calls comes in a
+later firmware update.)
+
+Nothing here changes how the radio reads your contacts: a codeplug made before this works as it did, with every
+talkgroup and contact shown as a single until you put it in a group.
 
 ## Example: your first codeplug
 
