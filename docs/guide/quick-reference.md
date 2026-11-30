@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 The RadioFoundry Authors -->
 
-# RadioWorks Quick Reference (DM-32UV)
+# RadioWorks Quick Reference
 
 [Guide home](README.md) · Print this page and keep it with the radio.
 
