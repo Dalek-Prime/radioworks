@@ -310,7 +310,7 @@ export function importRr(m, p, opts = {}) {
 	}
 	if (!made.length) throw new RrError("empty", { notes: [...notes].map(([code, n]) => ({ code, n })) });
 	for (const { c } of made) m.channels.push(c);
-	placeSystems(m, made.map((x) => x.c));
+	placeSystems(m, made.map((x) => x.c), o);
 	syncModes(m);
 	numberAll(m);
 
@@ -351,20 +351,24 @@ function makeZones(m, made, o, note) {
 	return zones;
 }
 
-// Each new channel into a KPG system of its protocol: the first one there is, else a new "RR <protocol>" system
-function placeSystems(m, list) {
+// The new channels into one KPG system (w2wfp.md 17): the table's protocol, or mixed when it has more than one digital
+// mode. Named for the zone name given ("Erie County"), else "RR <protocol>"; a conventional system of that name takes
+// them, made mixed when they don't all fit it
+function placeSystems(m, list, o) {
 	const sys = m.w2systems;
-	const STEM = { fm: "RR FM", dmr: "RR DMR", nxdn: "RR NXDN", p25: "RR P25" };
-	for (const c of list) {
-		const proto = protoFor(c);
-		let i = sys.findIndex((s) => s.proto === proto && fits(s, c));
-		if (i < 0) {
-			if (sys.length >= SYSTEMS_MAX) continue;
-			sys.push({ name: STEM[proto] ?? `RR ${proto}`, proto, squelch: null, tot: null, bw: null, rxList: null });
-			i = sys.length - 1;
-		}
-		c.w2sys = i;
-	}
+	const STEM = { fm: "RR FM", dmr: "RR DMR", nxdn: "RR NXDN", p25: "RR P25", mixed: "RR Mixed" };
+	// A county's page lists DMR, NXDN and P25 side by side; a system per protocol scattered one table over several
+	const digital = new Set(list.map(protoFor).filter((p) => p !== "fm"));
+	const proto = digital.size > 1 ? "mixed" : digital.size ? [...digital][0] : "fm";
+	const given = o.zoneName && o.zoneName !== "RadioReference" ? shorten(o.zoneName, 16) : "";
+	const name = given || STEM[proto];
+	let i = sys.findIndex((s) => s.name === name && !TRUNK[s.proto] && (given || s.proto === proto));
+	if (i < 0) {
+		if (sys.length >= SYSTEMS_MAX) return;
+		sys.push({ name, proto, squelch: null, tot: null, bw: null, rxList: null });
+		i = sys.length - 1;
+	} else if (!list.every((c) => fits(sys[i], c))) sys[i].proto = "mixed";
+	for (const c of list) c.w2sys = i;
 }
 
 function importTalkgroups(m, p, o, note) {

@@ -21,8 +21,8 @@ import { powerOptions } from "./views.js";
 import { openRrImport } from "./rrpart.js";
 
 const KIND = { nxdn: 4, p25: 2, p25t: 3, dmrt: 1 };
-const LETTER = { fm: "A", dmr: "D", nxdn: "N", p25: "P", p25t: "PT", dmrt: "DT" };
-const SHORT = { fm: "FM", dmr: "DMR", nxdn: "NXDN", p25: "P25", p25t: "P25 TRK", dmrt: "DMR TRK" };
+const LETTER = { fm: "A", dmr: "D", nxdn: "N", p25: "P", p25t: "PT", dmrt: "DT", mixed: "M" };
+const SHORT = { fm: "FM", dmr: "DMR", nxdn: "NXDN", p25: "P25", p25t: "P25 TRK", dmrt: "DMR TRK", mixed: "MIXED" };
 // The highest talkgroup a trunked protocol calls
 const TG_MAX = { p25t: 0xFFFF, dmrt: 0xFFFFFF };
 const sel = { sys: 0, per: null, zone: 0, entry: 0 };
@@ -76,7 +76,7 @@ function makeProto(m, c, proto, s) {
 		c.tagTx = true;		// a personality talks unless it is made receive only (a trunked one: unless the system listens only)
 		if (TRUNK[proto]) c.system = trunkOf(m, s);
 		else c.rxOnly = false;
-	} else setKind(m, c, 0, proto);
+	} else setKind(m, c, 0, proto === "mixed" ? "fm" : proto);	// a mixed system's first mode: analog
 }
 
 // The system index for a channel of this protocol: the selected one when it fits, else the first of the protocol, else a
@@ -227,7 +227,7 @@ export function personalityTab(ctx) {
 	const row = (label, el) => h("div", { class: "form-row" }, h("label", {}, label), el);
 	// Analog bandwidth (Kenwood Wide/Narrow) for every analog channel of the system: hams run Wide, Part 90 Narrow
 	let bwSel = null;
-	if (!TRUNK[s.proto]) {
+	{	// every system takes analog channels, a trunked one too
 		bwSel = h("select", {}, h("option", { value: "" }, t("editor.w2k.per_personality")),
 			h("option", { value: "12.5" }, t("editor.w2k.bw_narrow")), h("option", { value: "25" }, t("editor.w2k.bw_wide")));
 		bwSel.value = s.bw == null ? "" : String(s.bw);
@@ -238,7 +238,7 @@ export function personalityTab(ctx) {
 	}
 	// Group ID Scan: an RX group list every digital channel of the system hears (Kenwood Group ID Scan, Motorola Receive
 	// Group List). "new": a list made of the talkgroups the system's channels call
-	const conv = ["dmr", "p25"].includes(s.proto);	// NXDN: Group IDs below
+	const conv = ["dmr", "p25", "mixed"].includes(s.proto);	// NXDN: Group IDs below (a mixed system's NXDN channels: their own)
 	let gidSel = null;
 	if (conv) {
 		if (s.rxList && !m.rxLists.includes(s.rxList)) s.rxList = null;
@@ -313,7 +313,7 @@ export function personalityTab(ctx) {
 	}
 	// Simple mode's talkgroup / group ID line for every channel of the system at once (each channel keeps the setting)
 	let showTg = null;
-	if (["dmr", "nxdn", "p25", "p25t", "dmrt"].includes(s.proto)) {
+	if (["dmr", "nxdn", "p25", "p25t", "dmrt", "mixed"].includes(s.proto)) {
 		const mine = personalities(m, sel.sys);
 		showTg = h("input", { type: "checkbox", id: "w2-showtg" });
 		showTg.checked = mine.length ? mine.some((c) => !c.hideTg) : s.proto !== "nxdn";
@@ -379,8 +379,10 @@ export function personalityTab(ctx) {
 	const heads = trunked
 		? [t("editor.w2k.no"), t("editor.w2k.tg_name"), t("editor.w2k.tg_col"), t("editor.w2k.type")]
 		: [t("editor.w2k.no"), t("editor.w2k.personality_name"), t("editor.w2k.rx"), t("editor.w2k.tx"), t("editor.w2k.type")];
+	// a trunked system's analog channels: their frequency where a talk group shows its group
+	const isTg = (c) => trunked && c.kind === TRUNK[s.proto].kind;
 	const cells = (c, i) => trunked
-		? [String(i + 1), c.name, tgText(t, c), SHORT[protoOf(c)] ?? "?"]
+		? [String(i + 1), c.name, isTg(c) ? tgText(t, c) : mhz(c.rxHz), SHORT[protoOf(c)] ?? "?"]
 		: [String(i + 1), c.name, mhz(c.rxHz), txOk(c) ? mhz(c.txHz) : "—", (SHORT[protoOf(c)] ?? (protoOf(c) || "").toUpperCase()) + (fits(s, c) ? "" : "  ⚠")];
 	const misfits = list.filter((c) => !fits(s, c));
 	const pers = h("div", { class: "w2-box" }, h("h4", {}, t(trunked ? "editor.w2k.tg_list" : "editor.w2k.personality_list"),
@@ -391,7 +393,7 @@ export function personalityTab(ctx) {
 			button("↓", () => movePer(1), { disabled: !per }), button(t("editor.w2k.edit"), () => ctx.openChannel(per), { disabled: !per, primary: true })),
 		misfits.length ? h("div", { class: "w2-note" }, h("p", { class: "small" }, t("editor.w2k.misfits", { n: misfits.length, proto: t("editor.w2k.proto_" + s.proto) })),
 			button(t("editor.w2k.misfits_move"), () => edit(null, () => placeAll(m, misfits, -1)), { quiet: true })) : null,
-		trunked && per ? talkgroupEdit(ctx, s, per, edit) : null,
+		per && isTg(per) ? talkgroupEdit(ctx, s, per, edit) : null,
 		per ? h("div", { class: "w2-box" }, h("h4", {}, t("editor.w2c.clist_title"), h("span", { class: "small muted" }, `  ${per.name}`)), contactListEdit(ctx, per, edit)) : null,
 		h("p", { class: "small muted" }, t(trunked ? "editor.w2k.tg_help" : "editor.w2k.edit_help")));
 
@@ -643,14 +645,15 @@ export function zoneChannelTab(ctx) {
 
 	const proto = pSys >= 0 ? sys[pSys].proto : protoOf(p);
 	const tr = pSys >= 0 ? trunkOf(m, sys[pSys]) : null;
-	const info = TRUNK[proto] ? [
+	const tg = TRUNK[proto] && p.kind === TRUNK[proto].kind;
+	const info = tg ? [
 		[t("editor.w2k.protocol"), t("editor.w2k.proto_" + proto)],
 		[t("editor.w2k.tg_col"), tgText(t, p)],
 		...(tr ? [[t("editor.w2k.trunk_identity"), typeRow(tr.type)?.module.identity?.(tr.fields) ?? ""],
 			[t("editor.w2k.trunk_ctl"), tr.entries.filter((e) => e.control && e.rxHz).map((e) => mhz(e.rxHz)).join(", ") || "—"]] : []),
 		[t("editor.w2k.power"), powerText(t, p)],
 	] : [
-		[t("editor.w2k.protocol"), t("editor.w2k.proto_" + (proto || "fm"))],
+		[t("editor.w2k.protocol"), t("editor.w2k.proto_" + ((TRUNK[proto] || proto === "mixed" ? protoOf(p) : proto) || "fm"))],
 		[t("editor.w2k.rx_mhz"), mhz(p.rxHz)], [t("editor.w2k.tx_mhz"), txOk(p) ? mhz(p.txHz) : t("editor.w2k.rx_only")],
 		[t("editor.w2k.spacing"), spacingText(p)],
 		...(p.kind === 4 && p.params ? [[t("editor.w2k.ran"), `${p.params.rxRan} / ${p.params.txRan}`]] : []),

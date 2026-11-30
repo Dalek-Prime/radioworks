@@ -171,7 +171,9 @@ the link kept after its system is renamed).
 - **Names**: personalities are called channels throughout (System/Channel tab, Channel List, Channel Assignment).
 - **No Channels tab**: channels are made and edited in their systems; a problem on a channel opens its dialog.
 - **A system holds its protocol's channels**: FM analog only; DMR, NXDN and P25 conventional their mode or analog
-  (as KPG's); P25 and DMR trunked their kind only (`kpg.js` ALLOWED). The channel dialog offers only those modes for a
+  (as KPG's); P25 and DMR trunked their kind or analog (v1.3.0: a trunked system's analog channels show their
+  frequency in the talkgroup list); Mixed (v1.3.0) analog, DMR, NXDN and P25 conventional (`kpg.js` ALLOWED). Mixed is
+  stored as protocol 6 at 0x8008; an editor older than v1.3.0 reads it as FM and marks its digital channels. The channel dialog offers only those modes for a
   channel of a system. Changing a system's protocol changes the channels that no longer fit (analog stays where it
   may). Channels already in a system that don't fit are marked, with a button that moves each to the first system of
   its own protocol (made when there is none); channels of no system go the same way.
@@ -306,8 +308,11 @@ with and Tone In what it sends (none: Tone). Tones: "114.8 PL", "023 DPL", "CSQ"
 the rest are skipped and counted. Deprecated rows are skipped unless asked. A channel transmits only when
 RadioReference tags it Ham (or Amateur), both its frequencies are in an amateur band and neither is in 420-430 MHz
 (land mobile near the Canadian border, Line A), and the dialog allows that; the rest come in receive only (update 20:
-the frequency alone no longer counts). Each channel
-goes into the first KPG system of its protocol, or a new "RR <protocol>" one, and each section into a zone of its name
+the frequency alone no longer counts). One import is one KPG
+system (v1.3.0; before, a system per protocol split a county's table): the table's digital protocol (FM when it has
+none), or Mixed when it has more than one. It is named for the zone name given ("Erie County"; the default
+"RadioReference": "RR <protocol>"); a conventional system of that name takes the channels, made Mixed when they don't
+all fit it. Each section goes into a zone of its name
 (split at 80). Talkgroup tables (DEC, Alpha Tag, Mode) become group contacts and, when a trunked system is picked,
 receive-only talkgroup channels of it, a zone per section (split at 80). Nothing is replaced; the import is one undoable
 change.

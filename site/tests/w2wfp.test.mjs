@@ -274,6 +274,45 @@ test("RadioReference: the CSV download and a talkgroup table", async () => {
 	assert.equal(m.contacts[0].type, "group");
 });
 
+test("RadioReference: one table is one system, mixed when it holds more than one digital mode", async () => {
+	const { parseRr, importRr } = await import("../static/js/codeplug/rr.js");
+	const { empty, encode, decode } = await import("../static/js/codeplug/model.js");
+	const { fits } = await import("../static/js/codeplug/kpg.js");
+	const H = ["Frequency", "Input", "License", "Type", "Tone", "Tone In", "Alpha Tag", "Description", "Mode", "Tag"].join("\t");
+	const row = (...c) => c.join("\t");
+	const county = ["Fire", H, row("154.430", "", "", "BM", "CSQ", "", "FIRE DISP", "Dispatch", "FMN", "Fire Dispatch"),
+		row("453.475", "", "", "BM", "NAC 293", "", "EMS P25", "EMS", "P25", "EMS-Tac"),
+		"Highway", H, row("451.250", "456.250", "", "RM", "RAN 1", "", "DPW NXDN", "Highways", "NXDN48", "Public Works"),
+		row("452.100", "457.100", "", "RM", "CC 1", "", "PARKS DMR", "Parks", "DMR", "Business")].join("\r\n");
+	let m = empty();
+	importRr(m, parseRr(county), { zoneName: "Erie County" });
+	assert.deepEqual(m.w2systems.map((s) => [s.name, s.proto]), [["Erie County", "mixed"]], "one system, not one per protocol");
+	assert.ok(m.channels.every((c) => c.w2sys === 0 && fits(m.w2systems[0], c)));
+	const d = decode(encode(m));
+	assert.equal(d.w2systems[0].proto, "mixed", "a mixed system survives a save and a read");
+	assert.ok(d.channels.every((c) => c.w2sys === 0));
+
+	// one digital mode and analog: that mode's system; imported again with another mode, it turns mixed
+	m = empty();
+	importRr(m, parseRr(["Fire", H, row("154.430", "", "", "BM", "CSQ", "", "FIRE DISP", "Dispatch", "FMN", "Fire Dispatch"),
+		row("453.475", "", "", "BM", "NAC 293", "", "EMS P25", "EMS", "P25", "EMS-Tac")].join("\n")), { zoneName: "Niagara" });
+	assert.deepEqual(m.w2systems.map((s) => [s.name, s.proto]), [["Niagara", "p25"]]);
+	importRr(m, parseRr(["Highway", H, row("452.100", "457.100", "", "RM", "CC 1", "", "PARKS DMR", "Parks", "DMR", "Business")].join("\n")),
+		{ zoneName: "Niagara" });
+	assert.deepEqual(m.w2systems.map((s) => [s.name, s.proto]), [["Niagara", "mixed"]]);
+	assert.ok(m.channels.every((c) => c.w2sys === 0));
+});
+
+test("KPG: every system takes analog channels, a trunked one too; a mixed one every conventional mode", async () => {
+	const { fits } = await import("../static/js/codeplug/kpg.js");
+	const fm = { mode: "fm", kind: 0 }, dmr = { mode: "dmr", kind: 0 }, nxdn = { mode: "dmr", kind: 4 }, p25 = { mode: "dmr", kind: 2 };
+	const p25t = { mode: "dmr", kind: 3 }, dmrt = { mode: "dmr", kind: 1 };
+	for (const proto of ["fm", "dmr", "nxdn", "p25", "p25t", "dmrt", "mixed"]) assert.ok(fits({ proto }, fm), `${proto} takes analog`);
+	assert.ok([dmr, nxdn, p25].every((c) => fits({ proto: "mixed" }, c)));
+	assert.ok(![p25t, dmrt].some((c) => fits({ proto: "mixed" }, c)), "talk groups stay in their trunked system");
+	assert.ok(!fits({ proto: "p25t" }, dmr));
+});
+
 test("scan lists: a list and the zone that scans it survive a save and a read; the keys go when nothing names a list", async () => {
 	const { decode, encode, empty, newChannel, validate } = await import("../static/js/codeplug/model.js");
 	const { newScanList, KEY_SCANLIST, KEY_ZONE_SCAN } = await import("../static/js/codeplug/scanlists.js");

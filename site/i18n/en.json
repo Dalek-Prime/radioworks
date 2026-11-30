@@ -1582,6 +1582,7 @@
  "editor.w2.id_global_p25": "Use the radio's P25 Unit ID (Radio tab)",
  "editor.w2k.proto_p25t": "P25 Trunked",
  "editor.w2k.proto_dmrt": "DMR Trunked (Tier III)",
+ "editor.w2k.proto_mixed": "Mixed (DMR, NXDN, P25)",
  "editor.w2k.trunk_box": "Trunking",
  "editor.w2k.trunk_identity": "System identity",
  "editor.w2k.trunk_ctl": "Control Channels [MHz]",
