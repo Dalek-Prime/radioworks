@@ -42,7 +42,7 @@ export const KEYS = [
 	{ name: "displayStyle", key: 0x8029, type: "enum", size: 1, min: 0, max: 2 },
 	{ name: "displayMode", key: 0x802A, type: "enum", size: 1, min: 0, max: 1 },
 	{ name: "utcOffset", key: 0x802B, type: "int", size: 1, min: -12, max: 14 },
-	{ name: "styleExtras", key: 0x802C, type: "enum", size: 1, min: 0, max: 7 },
+	{ name: "styleExtras", key: 0x802C, type: "enum", size: 1, min: 0, max: 63 },
 	// W2WFP audio (w2wfp.md 36)
 	{ name: "micSens", key: 0x802D, type: "enum", size: 1, min: 0, max: 2 },
 	{ name: "micGain", key: 0x802E, type: "uint", size: 1, min: 0, max: 10 },

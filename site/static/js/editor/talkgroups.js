@@ -3,12 +3,13 @@
 // W2WFP (docs/spec/w2wfp.md 37): the Talkgroups and Contacts tabs of the Codeplug Editor. Both show the one contact
 // table as a tree of folders: Conventional and Trunked (each trunked system a folder of its own), then groups (a
 // folder of talkgroups, or of radios) and single entries. Talkgroups are the group and all call contacts, Contacts
-// the private ones (radios). A group gives its members its mode, its trunked system and, for talkgroups, a timeslot.
+// the private ones (radios). A group gives its members its mode and its trunked system. A talkgroup has no timeslot:
+// the channel's decides.
 // ctx: { model, t, h, button, change, refresh }
 import { LIMITS } from "../codeplug/records.js";
 import { newContact, remove } from "../codeplug/model.js";
-import { ID_RANGES, MODES } from "../codeplug/contactmodes.js";
-import { TRUNK } from "../codeplug/kpg.js";
+import { ID_RANGES, MODES, CONTACT_COLORS, colorEntries, CONTACT_COLORS_MAX } from "../codeplug/contactmodes.js";
+import { LINKED } from "../codeplug/kpg.js";
 import { isTalkgroup, newFolder, removeFolder, FOLDERS_MAX, FOLDER_NAME_MAX } from "../codeplug/contactfolders.js";
 
 const TRUNK_MODE = { p25t: "p25", dmrt: "dmr" };
@@ -17,17 +18,22 @@ const TRUNK_MODE = { p25t: "p25", dmrt: "dmr" };
 const sel = { tg: { type: "section", trunked: false }, unit: { type: "section", trunked: false } };
 const open = new WeakSet();		// the folders and systems shown open
 const closed = new Set();		// "conv" / "trunk": the sections shown closed
+let multiOpen = null;		// the checkbox fold shown open (its key), kept across the redraw a tick causes
 
-// The trunked systems a tree shows: the Mode/Channel tab's trunked systems, then any other a contact or folder names
-function trunkSystems(m) {
+// An NXDN conventional channel links to a system record too (kpg.js LINKED, type 4): it isn't trunked
+const trunked = (sys) => !!sys && sys.type !== 4;
+
+// The systems a tree shows: the Mode/Channel tab's linked systems, then any other a contact or folder names. conv: an
+// NXDN conventional system, shown under Conventional; the rest under Trunked
+export function treeSystems(m) {
 	const out = [];
 	for (const s of m.w2systems ?? []) {
-		if (TRUNK[s.proto] && s.trunk && (m.systems ?? []).includes(s.trunk) && !out.some((x) => x.sys === s.trunk))
-			out.push({ sys: s.trunk, name: s.name, mode: TRUNK_MODE[s.proto] });
+		if (LINKED[s.proto] && s.trunk && (m.systems ?? []).includes(s.trunk) && !out.some((x) => x.sys === s.trunk))
+			out.push({ sys: s.trunk, name: s.name, mode: TRUNK_MODE[s.proto] ?? s.proto, conv: !trunked(s.trunk) });
 	}
 	for (const x of [...m.contacts, ...(m.folders ?? [])]) {
 		if (x.trunk && (m.systems ?? []).includes(x.trunk) && !out.some((y) => y.sys === x.trunk))
-			out.push({ sys: x.trunk, name: x.trunk.name || `System ${x.trunk.number}`, mode: x.mode ?? "any" });
+			out.push({ sys: x.trunk, name: x.trunk.name || `System ${x.trunk.number}`, mode: x.mode ?? "any", conv: !trunked(x.trunk) });
 	}
 	return out;
 }
@@ -39,7 +45,7 @@ export function talkgroupsTab(ctx, kind) {
 	const edit = (fn) => change(t("editor.undo.edit"), fn);
 	const redraw = () => ctx.refresh();
 	const mine = (c) => (kind === "tg") === isTalkgroup(c);
-	const systems = trunkSystems(m);
+	const systems = treeSystems(m), trunkSys = systems.filter((x) => !x.conv), convSys = systems.filter((x) => x.conv);
 	const sysName = (s) => systems.find((x) => x.sys === s)?.name ?? s?.name ?? "";
 	const range = (mode) => ID_RANGES[mode ?? "any"][kind === "tg" ? "group" : "private"];
 
@@ -84,21 +90,27 @@ export function talkgroupsTab(ctx, kind) {
 		for (const c of singles(trunk)) row(depth, label(c), { type: "single", c }, { mode: trunk ? null : c.mode });
 	};
 	const conv = !closed.has("conv"), trk = !closed.has("trunk");
-	const nConv = m.contacts.filter((c) => mine(c) && !c.trunk).length;
-	row(0, tk("conventional"), { type: "section", trunked: false }, { folder: true, count: nConv,
-		toggle: { isOpen: conv, flip: () => (conv ? closed.add("conv") : closed.delete("conv")) } });
-	if (conv) branch(1, null);
-	row(0, tk("trunked"), { type: "section", trunked: true }, { folder: true, count: m.contacts.filter((c) => mine(c) && c.trunk).length,
-		toggle: { isOpen: trk, flip: () => (trk ? closed.add("trunk") : closed.delete("trunk")) } });
-	if (trk) {
-		for (const s of systems) {
+	const sysRows = (list) => {
+		for (const s of list) {
 			const isOpen = open.has(s.sys);
 			row(1, s.name, { type: "system", sys: s.sys }, { folder: true, mode: s.mode,
 				count: m.contacts.filter((c) => mine(c) && c.trunk === s.sys).length,
 				toggle: { isOpen, flip: () => (isOpen ? open.delete(s.sys) : open.add(s.sys)) } });
 			if (isOpen) branch(2, s.sys);
 		}
-		if (!systems.length) rows.push(h("p", { class: "small muted w2-tree-empty" }, tk("no_trunked")));
+	};
+	const nConv = m.contacts.filter((c) => mine(c) && !trunked(c.trunk)).length;
+	row(0, tk("conventional"), { type: "section", trunked: false }, { folder: true, count: nConv,
+		toggle: { isOpen: conv, flip: () => (conv ? closed.add("conv") : closed.delete("conv")) } });
+	if (conv) {
+		branch(1, null);
+		sysRows(convSys);	// NXDN conventional systems: a folder each, after the conventional groups
+	}
+	row(0, tk("trunked"), { type: "section", trunked: true }, { folder: true, count: m.contacts.filter((c) => mine(c) && trunked(c.trunk)).length,
+		toggle: { isOpen: trk, flip: () => (trk ? closed.add("trunk") : closed.delete("trunk")) } });
+	if (trk) {
+		sysRows(trunkSys);
+		if (!trunkSys.length) rows.push(h("p", { class: "small muted w2-tree-empty" }, tk("no_trunked")));
 	}
 	const tree = h("div", { class: "w2-col w2-narrow w2-tree" }, h("h3", {}, t(kind === "tg" ? "editor.tab.talkgroups" : "editor.tab.w2contacts")),
 		h("div", { class: "w2-tree-rows", role: "tree" }, ...rows),
@@ -119,9 +131,32 @@ export function talkgroupsTab(ctx, kind) {
 		return el;
 	};
 	const modeSel = (value, onSet) => select(MODES.map((x) => [x, x === "any" ? tk("mode_any") : x.toUpperCase()]), value ?? "any", onSet);
-	const tsSel = (value, onSet, own) => select([[0, own], [1, "TS1"], [2, "TS2"]], value ?? 0, (v) => onSet(Number(v)));
-	const zoneSel = (value, onSet) => select([["", tk("zone_none")], ...m.zones.map((z, i) => [i, z.name])],
-		value && m.zones.includes(value) ? m.zones.indexOf(value) : "", (v) => onSet(v === "" ? null : m.zones[Number(v)]));
+	// A fold of checkboxes (a radio's zones, a group's systems): the summary names what is ticked
+	const checkList = (key, items, chosen, label, onSet, none) => {
+		const d = h("details", { class: "w2-multi" });
+		d.open = multiOpen === key;
+		d.addEventListener("toggle", () => {
+			if (d.open) multiOpen = key;
+			else if (multiOpen === key) multiOpen = null;
+		});
+		const names = items.filter((x) => chosen.includes(x)).map(label);
+		const list = h("div", { class: "w2-multi-list" });
+		for (const x of items) {
+			const ck = h("input", { type: "checkbox" });
+			ck.checked = chosen.includes(x);
+			ck.addEventListener("change", () => onSet(ck.checked ? [...chosen, x] : chosen.filter((y) => y !== x)));
+			list.append(h("label", { class: "w2-multi-row" }, ck, " ", label(x)));
+		}
+		d.append(h("summary", {}, names.length ? names.join(", ") : none), list);
+		return d;
+	};
+	// W2WFP (w2wfp.md 37.5): a radio's zones, any number of them
+	const zonesOf = (c) => (c.zones ?? []).filter((z) => m.zones.includes(z));
+	const setZones = (c, zs) => {
+		if (zs.length) c.zones = zs;
+		else delete c.zones;
+	};
+	const zoneList = (key, c) => checkList(key, m.zones, zonesOf(c), (z) => z.name, (zs) => edit(() => setZones(c, zs)), tk("zone_none"));
 	// An ID as typed: a number in the mode's range, else null (the error says why)
 	const idOf = (s, mode) => {
 		const n = Number(s), r = range(mode);
@@ -145,7 +180,6 @@ export function talkgroupsTab(ctx, kind) {
 		if (where.trunk) c.trunk = where.trunk;
 		if (where.folder) {
 			c.folder = where.folder;
-			if (kind === "tg" && where.folder.ts) c.timeslot = where.folder.ts;
 		}
 		return c;
 	};
@@ -203,13 +237,21 @@ export function talkgroupsTab(ctx, kind) {
 				for (const c of ms) if (v === "any") delete c.mode; else c.mode = v;	// the group's mode is every member's
 			}))));
 		}
-		if (kind === "tg") {
-			settings.push(field(tk("timeslot_all"), tsSel(f.ts, (v) => edit(() => {
-				f.ts = v;
-				if (v) for (const c of ms) c.timeslot = v;
-			}), tk("ts_own"))));
-		} else {
-			settings.push(field(tk("zone_all"), zoneSel(null, (z) => edit(() => { for (const c of ms) { if (z) c.zone = z; else delete c.zone; } }))));
+		if (kind !== "tg") {
+			// The zones every member has: ticking one adds it to all, clearing one takes it from all
+			const common = m.zones.filter((z) => ms.length && ms.every((c) => zonesOf(c).includes(z)));
+			settings.push(field(tk("zone_all"), checkList(`fz:${m.folders.indexOf(f)}`, m.zones, common, (z) => z.name, (zs) => edit(() => {
+				const add = zs.filter((z) => !common.includes(z)), drop = common.filter((z) => !zs.includes(z));
+				for (const c of ms) setZones(c, [...zonesOf(c).filter((z) => !drop.includes(z)), ...add.filter((z) => !zonesOf(c).includes(z))]);
+			}), tk("zone_none"))));
+		} else if (!f.trunk) {
+			// W2WFP (w2wfp.md 37.4): the Mode/Channel systems this group serves: their channels' TX Contact lists offer it
+			// conventional systems that carry the group's mode (Mixed carries every one; FM none)
+			const fits = { dmr: ["dmr", "mixed"], nxdn: ["nxdn", "mixed"], p25: ["p25", "mixed"] };
+			const sys = (m.w2systems ?? []).filter((s) => !s.trunk && s.proto !== "fm" &&
+				(fits[f.mode]?.includes(s.proto) ?? true));
+			settings.push(field(tk("systems"), checkList(`fs:${m.folders.indexOf(f)}`, sys, (f.systems ?? []).filter((s) => sys.includes(s)),
+				(s) => s.name, (ss) => edit(() => { f.systems = ss; }), tk("systems_none"))));
 		}
 		const memberRow = (c, i) => {
 			const idCell = textIn(c.type === "all" ? "" : c.id, 8, (v, el) => {
@@ -219,15 +261,14 @@ export function talkgroupsTab(ctx, kind) {
 			});
 			idCell.disabled = c.type === "all";
 			const nm = textIn(c.name, 16, (v, el) => (v ? edit(() => { c.name = v; }) : void (el.value = c.name)));
-			const last = kind === "tg" ? tsSel(c.timeslot, (v) => edit(() => { c.timeslot = v; }), "—")
-				: zoneSel(c.zone, (z) => edit(() => { if (z) c.zone = z; else delete c.zone; }));
-			return h("tr", {}, h("td", {}, String(i + 1)), h("td", {}, idCell), h("td", {}, nm), h("td", {}, last),
+			const last = kind === "tg" ? null : zoneList(`cz:${c.number ?? m.contacts.indexOf(c)}`, c);
+			return h("tr", {}, h("td", {}, String(i + 1)), h("td", {}, idCell), h("td", {}, nm), last ? h("td", {}, last) : null,
 				kind === "tg" ? h("td", {}, usedBy(c)) : null,
 				h("td", {}, button(tk("delete"), () => edit(() => remove(m, "contacts", [c])), { quiet: true })));
 		};
 		const table = h("table", { class: "w2-list w2-edit" },
 			h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, kind === "tg" ? tk("talkgroup") : tk("unit_id")), h("th", {}, tk("name")),
-				h("th", {}, kind === "tg" ? tk("timeslot") : tk("zone")), kind === "tg" ? h("th", {}, tk("used_by")) : null, h("th", {}, ""))),
+				kind === "tg" ? null : h("th", {}, tk("zone")), kind === "tg" ? h("th", {}, tk("used_by")) : null, h("th", {}, ""))),
 			h("tbody", {}, ...ms.map(memberRow)));
 		// A run of talkgroups at once: from, to, each named "<group> <n>"
 		const fromIn = h("input", { type: "text", maxlength: 8, inputmode: "numeric", placeholder: tk("from"), size: 6 });
@@ -246,7 +287,7 @@ export function talkgroupsTab(ctx, kind) {
 			});
 		};
 		right = h("div", { class: "w2-col" },
-			crumbs(f.trunk ? tk("trunked") : tk("conventional"), ...(f.trunk ? [sysName(f.trunk)] : []), f.name),
+			crumbs(trunked(f.trunk) ? tk("trunked") : tk("conventional"), ...(f.trunk ? [sysName(f.trunk)] : []), f.name),
 			h("div", { class: "w2-box" }, h("h4", {}, tk(kind === "tg" ? "group_tg" : "group_unit"), h("span", { class: "small muted" }, `  ${ms.length}`)),
 				h("div", { class: "form-grid" }, ...settings),
 				h("div", { class: "w2-btns" }, button(tk("delete_group"), () => edit(() => removeFolder(m, f, (cs) => remove(m, "contacts", cs))), { danger: true })),
@@ -269,15 +310,23 @@ export function talkgroupsTab(ctx, kind) {
 			if (!f) { delete c.folder; return; }
 			c.folder = f;
 			if (f.mode && f.mode !== "any") c.mode = f.mode;
-			if (kind === "tg" && f.ts) c.timeslot = f.ts;
 		}));
 		const fields = [field(tk("name"), nameIn), field(kind === "tg" ? tk("talkgroup") : tk("unit_id"), idIn)];
 		if (!c.trunk && !c.folder) fields.push(field(tk("mode"), modeSel(c.mode, (v) => edit(() => { if (v === "any") delete c.mode; else c.mode = v; }))));
-		if (kind === "tg") fields.push(field(tk("timeslot"), tsSel(c.timeslot, (v) => edit(() => { c.timeslot = v; }), "—")));
-		else fields.push(field(tk("zone"), zoneSel(c.zone, (z) => edit(() => { if (z) c.zone = z; else delete c.zone; }))));
+		if (kind !== "tg") fields.push(field(tk("zones"), zoneList(`sz:${m.contacts.indexOf(c)}`, c)));
 		fields.push(field(tk("group"), moveSel));
+		// W2WFP (w2wfp.md 38): the color Modern's RX band takes for this contact's calls
+		const colored = colorEntries(m).length >= CONTACT_COLORS_MAX && !c.w2color;
+		const colorSel = h("select", { disabled: colored, title: colored ? tk("color_full", { n: CONTACT_COLORS_MAX }) : null },
+			h("option", { value: "" }, tk("color_none")),
+			...CONTACT_COLORS.map(([name, css], i) => h("option", { value: String(i + 1), style: `background:${css};color:${name === "white" || name === "yellow" || name === "lime" ? "#000" : "#fff"}` }, tk("color_" + name))));
+		colorSel.value = c.w2color ? String(c.w2color) : "";
+		colorSel.addEventListener("change", () => edit(() => { if (colorSel.value) c.w2color = Number(colorSel.value); else delete c.w2color; }));
+		const swatch = h("span", { class: "w2-swatch", style: `display:inline-block;width:1.2em;height:1.2em;border-radius:3px;vertical-align:middle;margin-left:6px;border:1px solid #888;background:${c.w2color ? CONTACT_COLORS[c.w2color - 1][1] : "transparent"}` });
+		fields.push(h("div", { class: "form-row" }, h("label", {}, tk("color")), h("span", {}, colorSel, swatch),
+			h("span", { class: "small muted" }, tk("color_help"))));
 		right = h("div", { class: "w2-col" },
-			crumbs(c.trunk ? tk("trunked") : tk("conventional"), ...(c.trunk ? [sysName(c.trunk)] : []), ...(c.folder ? [c.folder.name] : []), c.name),
+			crumbs(trunked(c.trunk) ? tk("trunked") : tk("conventional"), ...(c.trunk ? [sysName(c.trunk)] : []), ...(c.folder ? [c.folder.name] : []), c.name),
 			h("div", { class: "w2-box" }, h("h4", {}, c.name, h("span", { class: "small muted" }, kind === "tg" ? `  ${usedBy(c)}` : "")),
 				h("div", { class: "form-grid" }, ...fields), err,
 				h("div", { class: "w2-btns" }, button(tk("delete"), () => edit(() => remove(m, "contacts", [c])), { danger: true }))));
@@ -285,9 +334,9 @@ export function talkgroupsTab(ctx, kind) {
 		const trunk = at.type === "system" ? at.sys : null;
 		const title = at.type === "system" ? sysName(at.sys) : tk(at.trunked ? "trunked" : "conventional");
 		right = h("div", { class: "w2-col" },
-			crumbs(...(at.type === "system" ? [tk("trunked"), title] : [title])),
+			crumbs(...(at.type === "system" ? [tk(trunked(at.sys) ? "trunked" : "conventional"), title] : [title])),
 			at.type === "section" && at.trunked
-				? h("div", { class: "w2-box" }, h("p", { class: "muted" }, systems.length ? tk("pick_system") : tk("no_trunked")))
+				? h("div", { class: "w2-box" }, h("p", { class: "muted" }, trunkSys.length ? tk("pick_system") : tk("no_trunked")))
 				: newBox({ trunk, folder: null }),
 			err);
 	}

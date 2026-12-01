@@ -89,3 +89,51 @@ export function encodeContactSystems(m, b) {
 	const entries = dedupe(area.entries);
 	putArea(b, want == null ? deleteValue(entries, KEY_CONTACT_SYS) : setValue(entries, KEY_CONTACT_SYS, want));
 }
+
+// W2WFP (w2wfp.md 38): a contact's color, the band Modern's RX screen takes for its calls. Kept in the settings area:
+//   0x8038 4 bytes per colored contact, at most CONTACT_COLORS_MAX: its ID (u24, little endian), then bit 7 set for a
+//   talkgroup (group or all call), bits 0-3 the color (1-14, CONTACT_COLORS); absent when none has one
+// In the model: c.w2color, 1-14, absent for none
+export const KEY_CONTACT_COLOR = 0x8038;
+export const CONTACT_COLORS_MAX = 32;
+// The colors in the radio's order (core/ui/ui_w2_styles.c contact_rgb): [name key, CSS color]; never reordered
+export const CONTACT_COLORS = [
+	["yellow", "#facc15"], ["orange", "#f97316"], ["pink", "#ec4899"], ["magenta", "#d946ef"], ["purple", "#9333ea"],
+	["indigo", "#4f46e5"], ["sky", "#0ea5e9"], ["cyan", "#06b6d4"], ["teal", "#14b8a6"], ["green", "#22c55e"],
+	["lime", "#84cc16"], ["brown", "#92400e"], ["gray", "#6b7280"], ["white", "#ffffff"],
+];
+const isGroup = (c) => c.type !== "private";
+
+export function decodeContactColors(m, b) {
+	const v = getValue(decodeArea(b).entries, KEY_CONTACT_COLOR);
+	if (!v) return;
+	for (let i = 0; i + 4 <= v.length; i += 4) {
+		const id = v[i] | (v[i + 1] << 8) | (v[i + 2] << 16), group = (v[i + 3] & 0x80) !== 0, n = v[i + 3] & 0x0F;
+		if (n < 1 || n > CONTACT_COLORS.length) continue;
+		for (const c of m.contacts) if (c.id === id && isGroup(c) === group) c.w2color = n;
+	}
+}
+
+// The colored contacts the radio gets: one entry per ID and kind (the first contact's color), the first
+// CONTACT_COLORS_MAX
+export function colorEntries(m) {
+	const out = [];
+	for (const c of m.contacts) {
+		const n = c.w2color;
+		if (!(n >= 1 && n <= CONTACT_COLORS.length) || !(c.id >= 1 && c.id <= 0xFFFFFF)) continue;
+		if (out.some((e) => e.id === c.id && e.group === isGroup(c))) continue;
+		out.push({ id: c.id, group: isGroup(c), n });
+	}
+	return out.slice(0, CONTACT_COLORS_MAX);
+}
+
+export function encodeContactColors(m, b) {
+	const list = colorEntries(m);
+	const want = list.length ? Uint8Array.from(list.flatMap((e) => [e.id & 0xFF, (e.id >> 8) & 0xFF, (e.id >> 16) & 0xFF, (e.group ? 0x80 : 0) | e.n])) : null;
+	const area = decodeArea(b);
+	if (area.state === "newer") return;
+	const have = getValue(area.entries, KEY_CONTACT_COLOR);
+	if ((have == null && want == null) || (have && want && have.length === want.length && have.every((x, j) => x === want[j]))) return;
+	const entries = dedupe(area.entries);
+	putArea(b, want == null ? deleteValue(entries, KEY_CONTACT_COLOR) : setValue(entries, KEY_CONTACT_COLOR, want));
+}

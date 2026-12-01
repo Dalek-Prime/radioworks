@@ -1933,7 +1933,10 @@ static void modem_apply(void)
 
 void dmr_call_configure(const dmr_call_config_t *cfg)
 {
-	bool rf_change = !s.configured || cfg->cc != s.cfg.cc || cfg->ts != s.cfg.ts || cfg->rmo != s.cfg.rmo ||
+	// With both slots heard before and after (an Auto timeslot, docs/spec/w2wfp.md 39), a new timeslot changes only
+	// the slot we transmit on: the call being heard and the reply window stay
+	bool ts_change = cfg->ts != s.cfg.ts && !(s.configured && cfg->listen.both_ts && s.cfg.listen.both_ts);
+	bool rf_change = !s.configured || cfg->cc != s.cfg.cc || ts_change || cfg->rmo != s.cfg.rmo ||
 			 cfg->access != s.cfg.access ||
 			 cfg->own_id != s.cfg.own_id || cfg->sfr_user != s.cfg.sfr_user || cfg->tx_sync != s.cfg.tx_sync ||
 			 cfg->rx_sync != s.cfg.rx_sync || cfg->sfr_rx != s.cfg.sfr_rx || cfg->cc2 != s.cfg.cc2 ||

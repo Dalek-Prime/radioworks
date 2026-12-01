@@ -84,7 +84,7 @@ Boot lines 1 and 2 are on the Radio tab too.
 | Setting | Where | What it does |
 |---|---|---|
 | **PTT delay** | Radio tab | Waits this long after you press PTT before transmitting. Let go early and nothing is sent. Stops accidental key-ups |
-| **PTT press / release tone** | Radio tab | A beep in your speaker when you press and let go of PTT, like a Kenwood |
+| **PTT press / release tone** | Radio tab | A beep in your speaker when you press and let go of PTT. For the press: On, **PTT tone A** (four quick notes) or **PTT tone B** (one short beep), like other commercial radios' talk permit |
 | **Auto lock** | Radio tab, or Settings > Key lock | Locks the keys after this many seconds |
 | **PTT when locked** | Radio tab, or Settings > Key lock | Lets PTT work while the keys are locked |
 | **Up/Down on Home** | Radio tab, or Settings > Keys | Up and Down change the channel, the zone, or the talk target |

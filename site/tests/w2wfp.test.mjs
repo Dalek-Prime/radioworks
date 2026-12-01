@@ -332,6 +332,12 @@ test("EZ Importer: a spreadsheet of channels and one of contacts are added, noth
 	assert.deepEqual(m.zones.map((z) => [z.name, z.channels.length]), [["Sisters", 2], ["Kenmore", 2]]);
 	assert.deepEqual(m.w2systems.map((s) => [s.name, s.proto]), [["Catholic Health", "dmr"]]);
 	assert.ok(m.channels.slice(1).every((c) => c.w2sys === 0));
+	assert.ok(m.channels.every((c) => !c.tsAuto), "a sheet with a timeslot column keeps its slots");
+	// no timeslot column: a DMR repeater channel is Auto (w2wfp.md 39); simplex DMR and FM are not
+	const a = importSheet(m, parseSheet(["Name,Mode,RX Frequency,TX Frequency,Color Code,Talkgroup,RX Only",
+		"SBM SEC,DMR,461.800,466.800,2,20000,No", "SBM TAC,DMR,461.800,461.800,2,23000,No", "KMH,FM,463.750,468.750,,,No"].join("\n")));
+	assert.deepEqual(["SBM SEC", "SBM TAC", "KMH"].map((n) => by(n).tsAuto ?? 0), [1, 0, 0]);
+	assert.ok(a.notes.some((x) => x.code === "ts_auto" && x.n === 1));
 	// no RX Only column: receive only, as a RadioReference table
 	const n = importSheet(m, parseSheet("Name,RX Frequency,TX Frequency,Mode\nRPT,453.100,458.100,FM"));
 	assert.equal(m.channels.at(-1).rxOnly, true);
@@ -353,6 +359,51 @@ test("KPG: every system takes analog channels, a trunked one too; a mixed one ev
 	assert.ok([dmr, nxdn, p25].every((c) => fits({ proto: "mixed" }, c)));
 	assert.ok(![p25t, dmrt].some((c) => fits({ proto: "mixed" }, c)), "talk groups stay in their trunked system");
 	assert.ok(!fits({ proto: "p25t" }, dmr));
+});
+
+test("contact colors (w2wfp.md 38): key 0x8038 round-trips, a radio and a talkgroup of one ID kept apart, at most 32", async () => {
+	const { empty, newContact, encode, decode } = await import("../static/js/codeplug/model.js");
+	const { CONTACT_COLORS_MAX } = await import("../static/js/codeplug/contactmodes.js");
+	const m = empty();
+	m.contacts.push(newContact({ name: "Dispatch", id: 101, type: "group", w2color: 10 }),
+		newContact({ name: "Unit 101", id: 101, type: "private", w2color: 7 }),
+		newContact({ name: "Plain", id: 102, type: "group" }));
+	const d = decode(encode(m));
+	assert.deepEqual(d.contacts.map((c) => c.w2color ?? 0), [10, 7, 0]);
+	// no color anywhere: no key
+	for (const c of d.contacts) delete c.w2color;
+	const d2 = decode(encode(d));
+	assert.ok(d2.contacts.every((c) => c.w2color == null));
+	// more than the radio holds: the first 32
+	const big = empty();
+	for (let i = 1; i <= 40; i++) big.contacts.push(newContact({ name: `TG ${i}`, id: i, type: "group", w2color: 1 }));
+	const d3 = decode(encode(big));
+	assert.equal(d3.contacts.filter((c) => c.w2color).length, CONTACT_COLORS_MAX);
+});
+
+test("the clock's Zulu bit (w2wfp.md 38) is bit 3 of the Home extras key and survives a save", async () => {
+	const { empty, encode, decode } = await import("../static/js/codeplug/model.js");
+	const m = empty();
+	m.general = { ...m.general, styleExtras: 8 | 3 };
+	assert.equal(decode(encode(m)).general.styleExtras, 11);
+});
+
+test("local time (w2wfp.md 42): the daylight saving rule is bits 4-5 of the Home extras, and the computer's zone", async () => {
+	const { empty, encode, decode } = await import("../static/js/codeplug/model.js");
+	const { computerZone, DST_US, DST_EU } = await import("../static/js/codeplug/clock.js");
+	const m = empty();
+	m.general = { ...m.general, utcOffset: -5, styleExtras: DST_US | 8 | 1 };
+	const d = decode(encode(m)).general;
+	assert.equal(d.styleExtras, 25);
+	assert.equal(d.utcOffset, -5);
+	m.general.styleExtras = DST_EU;
+	assert.equal(decode(encode(m)).general.styleExtras, 32);
+	// this computer's zone, whatever it is: a whole hour in range, a rule only where the zone shifts
+	const z = computerZone();
+	assert.ok(Number.isInteger(z.offset) && z.offset >= -12 && z.offset <= 14);
+	assert.ok([0, DST_US, DST_EU].includes(z.dst));
+	const jan = new Date(2026, 0, 1).getTimezoneOffset(), jul = new Date(2026, 6, 1).getTimezoneOffset();
+	assert.equal(z.dst === 0, jan === jul);
 });
 
 test("scan lists: a list and the zone that scans it survive a save and a read; the keys go when nothing names a list", async () => {
@@ -821,14 +872,14 @@ test("talkgroup and contact folders (w2wfp.md 37): keys 0x8034-0x8037 round-trip
 	const { KEY_FOLDERS, KEY_CFOLDER, KEY_CZONE, KEY_CH_CLIST, newFolder, removeFolder, isTalkgroup } =
 		await import("../static/js/codeplug/contactfolders.js");
 	const m = empty();
-	const mhb = newFolder({ name: "MHB", kind: "tg", mode: "dmr", ts: 2 });
+	const mhb = newFolder({ name: "MHB", kind: "tg", mode: "dmr" });
 	const fire = newFolder({ name: "Fire units", kind: "unit", mode: "nxdn" });
 	m.folders = [mhb, fire];
 	for (let n = 1; n <= 6; n++) m.contacts.push(newContact({ name: `MHB ${n}`, id: n, type: "group", timeslot: 2, mode: "dmr", folder: mhb }));
 	m.contacts.push(newContact({ name: "Statewide", id: 3136, type: "group", mode: "dmr" }));
 	const z = { name: "Fire", channels: [] };
 	m.zones.push(z);
-	m.contacts.push(newContact({ name: "Engine 1", id: 1101, type: "private", mode: "nxdn", folder: fire, zone: z }));
+	m.contacts.push(newContact({ name: "Engine 1", id: 1101, type: "private", mode: "nxdn", folder: fire, zones: [z] }));
 	m.contacts.push(newContact({ name: "Will", id: 3105678, type: "private", mode: "dmr" }));
 	const ch = newChannel({ name: "Fire Ground", rxHz: 460575000, txHz: 460575000 });
 	ch.clist = fire;
@@ -843,10 +894,14 @@ test("talkgroup and contact folders (w2wfp.md 37): keys 0x8034-0x8037 round-trip
 	assert.deepEqual([...getValue(e, KEY_CZONE)], [0, 0, 0, 0, 0, 0, 0, 1]);
 	assert.deepEqual([...getValue(e, KEY_CH_CLIST)], [0x82]);
 	const d = decode(img);
-	assert.deepEqual(d.folders.map((f) => [f.name, f.kind, f.mode, f.ts]), [["MHB", "tg", "dmr", 2], ["Fire units", "unit", "nxdn", 0]]);
+	assert.deepEqual(d.folders.map((f) => [f.name, f.kind, f.mode]), [["MHB", "tg", "dmr"], ["Fire units", "unit", "nxdn"]]);
+	// A talkgroup has no timeslot of its own (the channel's decides): an override is dropped and written as none
+	assert.ok(d.contacts.filter(isTalkgroup).every((c) => c.timeslot === 0));
+	const { CONTACTS } = await import("../static/js/codeplug/records.js");	// the open-firmware contact table
+	assert.equal(img.bytes[CONTACTS + 0x17], 0x01);
 	assert.deepEqual(d.contacts.filter((c) => c.folder === d.folders[0]).map((c) => c.id), [1, 2, 3, 4, 5, 6]);
 	assert.equal(d.contacts.find((c) => c.id === 1101).folder, d.folders[1]);
-	assert.equal(d.contacts.find((c) => c.id === 1101).zone, d.zones[0]);
+	assert.deepEqual(d.contacts.find((c) => c.id === 1101).zones, [d.zones[0]]);
 	assert.equal(d.contacts.find((c) => c.id === 3136).folder, undefined, "a single stays single");
 	assert.equal(d.channels[0].clist, d.folders[1]);
 	assert.equal(d.channels[0].privCalls, true);
@@ -861,7 +916,6 @@ test("talkgroup and contact folders (w2wfp.md 37): keys 0x8034-0x8037 round-trip
 	bare.contacts = m.contacts.map((c) => newContact({ name: c.name, id: c.id, type: c.type, timeslot: c.timeslot, mode: c.mode }));
 	bare.zones.push({ name: "Fire", channels: [] });
 	const bareImg = encode(bare);
-	const { CONTACTS } = await import("../static/js/codeplug/records.js");	// the open-firmware contact table
 	assert.deepEqual(img.bytes.slice(CONTACTS, CONTACTS + 24 * 9), bareImg.bytes.slice(CONTACTS, CONTACTS + 24 * 9));
 	assert.ok(plain);
 	// A group deleted takes its members and leaves no channel naming it; nothing left, the keys go
@@ -872,4 +926,126 @@ test("talkgroup and contact folders (w2wfp.md 37): keys 0x8034-0x8037 round-trip
 	d.channels[0].privCalls = false;
 	const e2 = decodeArea(encode(d).bytes).entries;
 	for (const k of [KEY_FOLDERS, KEY_CFOLDER, KEY_CZONE, KEY_CH_CLIST]) assert.equal(getValue(e2, k), null, k.toString(16));
+});
+
+test("Auto timeslot (w2wfp.md 39): key 0x8039 round-trips, shows what the radio learned, and exports to CSV", async () => {
+	const { empty, decode, encode, newChannel } = await import("../static/js/codeplug/model.js");
+	const { decodeArea, getValue, setValue, dedupe, putArea } = await import("../static/js/codeplug/kv.js");
+	const { exportTable, importTable } = await import("../static/js/codeplug/csv.js");
+	const { columns } = await import("../static/js/editor/views.js");
+	const m = empty();
+	for (let n = 1; n <= 6; n++) m.channels.push(newChannel({ name: `CH ${n}`, mode: "dmr", rxHz: 463462500, txHz: 468462500 }));
+	m.channels[4].mode = "fm";
+	m.channels[1].tsAuto = 1;
+	m.channels[4].tsAuto = 1;	// an FM channel has no timeslot: not written
+	const img = encode(m);
+	assert.deepEqual([...getValue(decodeArea(img.bytes).entries, 0x8039)], [0x04]);	// channel 2 at bits 2-3
+	// The radio learned TS2 on channel 2 (state 3) and writes the key: reading it back shows it
+	const area = decodeArea(img.bytes);
+	putArea(img.bytes, setValue(dedupe(area.entries), 0x8039, new Uint8Array([0x0C])));
+	const d = decode(img);
+	assert.deepEqual(d.channels.map((c) => c.tsAuto), [0, 3, 0, 0, 0, 0]);
+	// The grid's timeslot: Auto with the slot learned; a fixed slot ends Auto, and the key goes with the last one
+	const t = (k, p) => (k === "editor.ts.auto_on" ? `Auto (TS${p.ts})` : k === "editor.ts.auto" ? "Auto" : k);
+	const ts = columns("channels", d, t).find((c) => c.key === "timeslot");
+	assert.equal(ts.get(d.channels[1]), "auto");
+	assert.equal(ts.format(ts.get(d.channels[1]), d.channels[1]), "Auto (TS2)");
+	assert.equal(ts.format(ts.get(d.channels[0]), d.channels[0]), "1");
+	const csv = exportTable(d, "channels");
+	assert.match(csv, /Timeslot Auto/);
+	assert.match(csv, /Auto TS2/);
+	ts.set(d.channels[1], 2);
+	assert.equal(d.channels[1].tsAuto, 0);
+	assert.equal(d.channels[1].timeslot, 2);
+	assert.equal(getValue(decodeArea(encode(d).bytes).entries, 0x8039), null);
+	ts.set(d.channels[0], "auto");
+	assert.equal(d.channels[0].tsAuto, 1);
+	// CSV in: the column sets it
+	const back = empty();
+	importTable(back, csv, "channels");
+	assert.deepEqual(back.channels.map((c) => c.tsAuto), [0, 3, 0, 0, 0, 0]);
+});
+
+test("talkgroup groups serve systems; radios in several zones (w2wfp.md 37.4, 37.5); a channel's TX Contact list", async () => {
+	const { empty, decode, encode, newContact, newChannel } = await import("../static/js/codeplug/model.js");
+	const { decodeArea, getValue } = await import("../static/js/codeplug/kv.js");
+	const { KEY_FSYS, KEY_CZONES, KEY_CZONE, newFolder } = await import("../static/js/codeplug/contactfolders.js");
+	const { contactOptions, SHOW_ALL } = await import("../static/js/editor/views.js");
+	const m = empty();
+	m.w2systems = [{ name: "Catholic Health", proto: "dmr" }, { name: "CH Mixed", proto: "mixed" }];
+	const ch = newFolder({ name: "CH TGs", kind: "tg", mode: "dmr", systems: [m.w2systems[0], m.w2systems[1]] });
+	const nx = newFolder({ name: "CH NXDN", kind: "tg", mode: "nxdn", systems: [m.w2systems[1]] });
+	const other = newFolder({ name: "NC LE", kind: "tg", mode: "p25" });
+	const units = newFolder({ name: "Security", kind: "unit", mode: "dmr" });
+	m.folders = [ch, nx, other, units];
+	m.contacts.push(newContact({ name: "SIS SECURITY", id: 13000, type: "group", mode: "dmr", folder: ch }));
+	m.contacts.push(newContact({ name: "KMH NX", id: 20, type: "group", mode: "nxdn", folder: nx }));
+	m.contacts.push(newContact({ name: "NC LE 1", id: 101, type: "group", mode: "p25", folder: other }));
+	m.contacts.push(newContact({ name: "Local 9", id: 9, type: "group" }));
+	const z1 = { name: "SIS", channels: [] }, z2 = { name: "SJH", channels: [] };
+	m.zones.push(z1, z2);
+	m.contacts.push(newContact({ name: "Unit 1101", id: 1101, type: "private", mode: "dmr", folder: units, zones: [z1, z2] }));
+	const img = encode(m);
+	const e = decodeArea(img.bytes).entries;
+	assert.deepEqual([...getValue(e, KEY_FSYS)], [2, 1, 2, 1, 2, 0, 0]);
+	assert.deepEqual([...getValue(e, KEY_CZONES)], [5, 0, 2, 1, 2]);
+	assert.deepEqual([...getValue(e, KEY_CZONE)], [0, 0, 0, 0, 1]);	// the first zone, as before
+	const d = decode(img);
+	assert.deepEqual(d.contacts.find((c) => c.id === 1101).zones.map((z) => z.name), ["SIS", "SJH"]);
+	// The TX Contact list: a DMR channel of Catholic Health sees its DMR group only; of CH Mixed, the DMR one too (its
+	// NXDN group is another mode); a channel of no system, every DMR and any-mode talkgroup; Show all, everything
+	const t = (k, p) => (k === "editor.contact.show_all" ? `all ${p.n}` : k === "editor.none" ? "None" : k);
+	const names = (opts) => opts.map(([v, l]) => (v === SHOW_ALL ? "*" : l));
+	const dmrCh = newChannel({ name: "SIS", mode: "dmr" });
+	dmrCh.w2sys = 0;
+	assert.deepEqual(names(contactOptions(m, dmrCh, t)), ["None", "SIS SECURITY", "*"]);
+	dmrCh.w2sys = 1;
+	assert.deepEqual(names(contactOptions(m, dmrCh, t)), ["None", "SIS SECURITY", "*"]);
+	const nxCh = newChannel({ name: "KMH", mode: "dmr", kind: 4 });
+	nxCh.w2sys = 1;
+	assert.deepEqual(names(contactOptions(m, nxCh, t)), ["None", "KMH NX", "*"]);
+	dmrCh.w2sys = -1;
+	assert.deepEqual(names(contactOptions(m, dmrCh, t)), ["None", "SIS SECURITY", "Local 9", "Unit 1101", "*"]);
+	dmrCh.contact = m.contacts[2];	// a contact outside the list stays offered
+	assert.ok(names(contactOptions(m, dmrCh, t)).includes("NC LE 1"));
+	assert.equal(contactOptions(m, dmrCh, t, true).length, m.contacts.length + 1);
+});
+
+test("an NXDN conventional system sits under Conventional in the Talkgroups and Contacts trees, trunked ones under Trunked", async () => {
+	const { treeSystems } = await import("../static/js/editor/talkgroups.js");
+	const { contactOptions } = await import("../static/js/editor/views.js");
+	const { empty, newContact, newChannel } = await import("../static/js/codeplug/model.js");
+	const m = empty();
+	const kal = { number: 1, type: 4, name: "Kaleida" }, nc = { number: 2, type: 3, name: "Niagara County" };
+	m.systems = [kal, nc];
+	m.w2systems = [{ name: "Kaleida Health", proto: "nxdn", trunk: kal }, { name: "Niagara County", proto: "p25t", trunk: nc }];
+	m.contacts.push(newContact({ name: "KH Security", id: 20, type: "group", mode: "nxdn", trunk: kal }));
+	m.contacts.push(newContact({ name: "NC LE 1", id: 101, type: "group", mode: "p25", trunk: nc }));
+	assert.deepEqual(treeSystems(m).map((s) => [s.name, s.mode, s.conv]), [["Kaleida Health", "nxdn", true], ["Niagara County", "p25", false]]);
+	// An NXDN channel of Kaleida's system offers its group; a DMR channel neither
+	const t = (k) => (k === "editor.none" ? "None" : k);
+	const nx = newChannel({ name: "KH", mode: "dmr", kind: 4 });
+	nx.system = kal;
+	assert.ok(contactOptions(m, nx, t).some(([, l]) => l === "KH Security"));
+	assert.ok(!contactOptions(m, newChannel({ name: "D", mode: "dmr" }), t).some(([, l]) => l === "KH Security" || l === "NC LE 1"));
+});
+
+test("a channel's RX Group List is locked to its system's Group ID Scan list when the system sets one", async () => {
+	const { systemRxList, columns } = await import("../static/js/editor/views.js");
+	const { empty, newChannel } = await import("../static/js/codeplug/model.js");
+	const m = empty();
+	const list = { name: "CH Scan", contacts: [] }, own = { name: "Own", contacts: [] };
+	m.rxLists.push(list, own);
+	m.w2systems = [{ name: "Catholic Health", proto: "dmr", rxList: list }, { name: "Per channel", proto: "dmr", rxList: null }];
+	const a = newChannel({ name: "SIS", mode: "dmr" }), b = newChannel({ name: "X", mode: "dmr" });
+	a.w2sys = 0;
+	b.w2sys = 1;
+	a.rxList = own;
+	b.rxList = own;
+	assert.equal(systemRxList(m, a), list);
+	assert.equal(systemRxList(m, b), null);
+	const col = columns("channels", m, (k) => k).find((c) => c.key === "rxList");
+	assert.equal(col.readOnly(a), true);
+	assert.equal(col.readOnly(b), false);
+	assert.equal(col.get(a), list, "the grid shows the system's list");
 });

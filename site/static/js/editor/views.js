@@ -139,6 +139,20 @@ const bool = (r, k, v) => {
 
 export const toneText = (v, t) => v || t("editor.none");
 
+// W2WFP (docs/spec/w2wfp.md 39): a DMR channel's timeslot, 1, 2 or Auto. Auto keeps the slot the radio learned (tsAuto
+// 2 TS1, 3 TS2, 1 none yet) and shows it; a fixed slot ends Auto
+const tsGet = (r) => (r.tsAuto ? "auto" : r.timeslot);
+const tsSet = (r, v) => {
+	if (v === "auto") {
+		if (!r.tsAuto) r.tsAuto = 1;
+	} else {
+		r.tsAuto = 0;
+		r.timeslot = Number(v) === 2 ? 2 : 1;
+	}
+};
+const tsAutoLabel = (r, t) => (r?.tsAuto >= 2 ? t("editor.ts.auto_on", { ts: r.tsAuto - 1 }) : t("editor.ts.auto"));
+const tsOptions = (r, t) => [[1, "1"], [2, "2"], ["auto", tsAutoLabel(r, t)]];
+
 // The tone fields' searchable list (combo.js): every CTCSS tone and DCS code, and any other tone typed
 export const toneCombo = (t) => () => ({
 	values: TONES, accept: parseTone, none: t("editor.none"),
@@ -156,6 +170,33 @@ function refOptions(list, t, label = (x) => x.name) {
 }
 
 const refLabel = (v, t) => (v == null ? "" : typeof v === "number" ? t("editor.missing", { n: v }) : v.name);
+
+// W2WFP (docs/spec/w2wfp.md 37.4): the TX Contact list a channel offers. Contacts of the channel's own mode (a DMR
+// channel's DMR and any-mode ones, a P25 or NXDN personality's own) and of its own trunked system (none for a
+// conventional channel); of those, when talkgroup groups serve the channel's Mode/Channel system, only theirs. A Mixed
+// system so offers each channel its own mode's groups. The channel's contact stays listed, and the last entry, Show
+// all, lists every contact
+export const SHOW_ALL = Object.freeze({ showAll: true });
+let gridAll = false;	// Show all picked in the grid: every contact from then on (a form keeps its own)
+export function contactOptions(m, r, t, all = false) {
+	const cmode = r.kind === 4 ? "nxdn" : r.kind === 2 || r.kind === 3 ? "p25" : "dmr";
+	// the contacts' own systems that fit: a trunked channel's system; an NXDN conventional channel's system or none
+	const trunks = r.kind === 1 || r.kind === 3 ? [r.system ?? null] : r.kind === 4 ? [null, r.system ?? null] : [null];
+	let list = m.contacts.filter((c) => ["any", cmode].includes(c.mode ?? "any") && trunks.includes(c.trunk ?? null));
+	const sys = r.w2sys >= 0 ? (m.w2systems ?? [])[r.w2sys] : null;
+	const groups = sys ? (m.folders ?? []).filter((f) => f.kind === "tg" && (f.systems ?? []).includes(sys)) : [];
+	if (groups.length) list = list.filter((c) => groups.includes(c.folder));
+	if (all || list.length >= m.contacts.length) return refOptions(m.contacts, t);
+	if (r.contact && typeof r.contact === "object" && !list.includes(r.contact)) list = [...list, r.contact];
+	return [...refOptions(list, t), [SHOW_ALL, t("editor.contact.show_all", { n: m.contacts.length })]];
+}
+
+// W2WFP (w2wfp.md 7): the RX group list a channel's Mode/Channel system sets on every DMR channel it holds (its Group ID
+// Scan list), else null: the channel's own then can't be changed (the system's goes back on at the next save)
+export function systemRxList(m, r) {
+	const s = r.w2sys >= 0 ? (m.w2systems ?? [])[r.w2sys] : null;
+	return s?.rxList && (m.rxLists ?? []).includes(s.rxList) && r.kind !== 4 ? s.rxList : null;
+}
 
 // --- Columns per table ---
 
@@ -210,9 +251,13 @@ export function columns(table, m, t, { features = null } = {}) {
 			only("fm", col("rxTone", "editor.col.rx_tone", "text", tone(t), { format: (v) => toneText(v, t), editValue: (v) => v, combo: toneCombo(t) })),
 			tx(only("fm", col("txTone", "editor.col.tx_tone", "text", tone(t), { format: (v) => toneText(v, t), editValue: (v) => v, combo: toneCombo(t) }))),
 			only("dmr", col("colorCode", "editor.col.cc", "select", pick, { options: () => [...Array(16).keys()].map((n) => [n, String(n)]) })),
-			only("dmr", col("timeslot", "editor.col.ts", "select", pick, { options: () => [[1, "1"], [2, "2"]] })),
-			only("dmr", col("contact", "editor.col.contact", "select", pick, { options: () => refOptions(m.contacts, t), format: (v) => refLabel(v, t), sortValue: (r) => refLabel(r.contact, t) })),
-			only("dmr", col("rxList", "editor.col.rx_list", "select", pick, { options: () => refOptions(m.rxLists, t), format: (v) => refLabel(v, t), sortValue: (r) => refLabel(r.rxList, t) })),
+			only("dmr", col("timeslot", "editor.col.ts", "select", (r, k, v) => tsSet(r, v), { options: (r) => tsOptions(r, t), get: tsGet })),
+			only("dmr", col("contact", "editor.col.contact", "select", (r, k, v) => {
+				if (v === SHOW_ALL) gridAll = true;	// the cell again lists every contact
+				else r[k] = v;
+			}, { options: (r) => contactOptions(m, r, t, gridAll), format: (v) => refLabel(v, t), sortValue: (r) => refLabel(r.contact, t) })),
+			((c) => ({ ...c, readOnly: (r) => c.readOnly(r) || !!systemRxList(m, r) }))(only("dmr", col("rxList", "editor.col.rx_list", "select", pick,
+				{ options: () => refOptions(m.rxLists, t), get: (r) => systemRxList(m, r) ?? r.rxList, format: (v) => refLabel(v, t), sortValue: (r) => refLabel(r.rxList, t) }))),
 			{ ...col("rxOnly", "editor.col.rx_only", "bool", bool), get: rxOnlyGet, set: (r, v) => rxOnlySet(r, v) },
 			col("zoneSkip", "editor.col.zone_skip", "bool", bool),
 		];
@@ -315,6 +360,7 @@ export function systemOptions(m, t, type, current, optional = false) {
 
 // features: the connected radio's (null: none), which says the kinds a channel may be made
 export function channelForm(m, t, { features = null } = {}) {
+	let formAll = false;	// Show all picked in the TX Contact list
 	const sel = (key, label, options, extra = {}) => ({ key, label: t(label), type: "select", options, ...extra });
 	const chk = (key, label) => ({ key, label: t(label), type: "bool" });
 	const txt = (key, label, parse, format) => ({ key, label: t(label), type: "text", parse, format });
@@ -384,9 +430,20 @@ export function channelForm(m, t, { features = null } = {}) {
 		fm({ ...chk("toneBurst", "editor.col.tone_burst"), disabled: noTx }),
 		dmr({ group: t("editor.form.digital") }),
 		dmr(sel("colorCode", "editor.col.cc", () => [...Array(16).keys()].map((n) => [n, String(n)]))),
-		dmr(sel("timeslot", "editor.col.ts", () => [[1, "1"], [2, "2"]])),
-		dmr(sel("contact", "editor.col.contact", () => refOptions(m.contacts, t))),
-		dmr(sel("rxList", "editor.col.rx_list", () => refOptions(m.rxLists, t))),
+		dmr(sel("timeslot", "editor.col.ts", (r) => tsOptions(r, t), { get: tsGet, set: tsSet })),
+		dmr(sel("contact", "editor.col.contact", (r) => contactOptions(m, r, t, formAll), {
+			dynamicOptions: true,
+			set: (r, v) => {
+				if (v === SHOW_ALL) formAll = true;	// the list grows to every contact, the choice kept
+				else r.contact = v;
+			},
+		})),
+		dmr(sel("rxList", "editor.col.rx_list", () => refOptions(m.rxLists, t), {
+			// set by the channel's system (its Group ID Scan list): shown, locked, named
+			get: (r) => systemRxList(m, r) ?? r.rxList,
+			disabled: (w) => !!systemRxList(m, w),
+			label: (w) => (systemRxList(m, w) ? t("editor.col.rx_list_system", { name: m.w2systems[w.w2sys].name }) : t("editor.col.rx_list")),
+		})),
 		// W2WFP: the channel's own ID, named for its mode (NXDN ID, P25 Unit ID), or the system's / radio's (0)
 		dmr({ ...chk("w2useGlobal", "editor.w2.id_global"), key: "w2useGlobal", get: (r) => r.w2useGlobal ?? !r.dmrId,
 			set: (r, v) => { r.w2useGlobal = !!v; if (v) r.dmrId = 0; }, show: (r) => recordField(r, "dmrId"),
@@ -541,12 +598,25 @@ export function formDialog(title, fields, record, t, onSave, opts = {}) {
 					const options = f.options(work);
 					if (options.length !== input._opts.length || options.some(([v, l], i) => v !== input._opts[i][0] || l !== input._opts[i][1])) {
 						input.replaceChildren(...options.map(([, l], i) => h("option", { value: String(i) }, l)));
-						input.selectedIndex = Math.max(0, options.findIndex(([v]) => v === current));
+						// a choice the list no longer has (Show all) falls back to the record's value
+						let k = options.findIndex(([v]) => v === current);
+						if (k < 0) k = options.findIndex(([v]) => v === (f.get ? f.get(work) : work[f.key]));
+						input.selectedIndex = Math.max(0, k);
 						input._opts = options;
 					}
 				}
 				const v = input._opts[input.selectedIndex]?.[0];
 				f.set ? f.set(work, v) : (work[f.key] = v);
+				// a choice that changes the list itself (Show all): the new list, the record's value kept in it
+				if (f.dynamicOptions) {
+					const options = f.options(work);
+					if (options.length !== input._opts.length) {
+						input.replaceChildren(...options.map(([, l], i) => h("option", { value: String(i) }, l)));
+						const want = f.get ? f.get(work) : work[f.key];
+						input.selectedIndex = Math.max(0, options.findIndex(([x]) => x === want));
+						input._opts = options;
+					}
+				}
 			}
 			if (f.implied) {
 				const on = f.implied(value);

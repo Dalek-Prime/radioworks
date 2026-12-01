@@ -1668,8 +1668,12 @@
  "editor.col.tx_tone": "发射亚音",
  "editor.col.cc": "色码",
  "editor.col.ts": "时隙",
+ "editor.ts.auto": "自动",
+ "editor.ts.auto_on": "自动（TS{ts}）",
  "editor.col.contact": "发射联系人",
+ "editor.contact.show_all": "显示全部 {n} 个联系人…",
  "editor.col.rx_list": "接收组列表",
+ "editor.col.rx_list_system": "接收组列表（由 {name} 设置）",
  "editor.col.rx_only": "仅接收",
  "editor.col.zone_skip": "区域扫描跳过",
  "editor.col.all_skip": "全信道扫描跳过",
@@ -2388,5 +2392,12 @@
  "editor.sig.play": "播放",
  "editor.sig.roll": "链路的音高随时间变化，{ms} 毫秒",
  "editor.sig.no_audio": "此处无法播放",
- "editor.sig.empty": "无步骤:使用标准声音"
+ "editor.sig.empty": "无步骤:使用标准声音",
+ "editor.w2.utc_help": "时钟使用 GPS 时间：仅在 GPS 有时间时显示。请设置标准时间下与 UTC 的时差（纽约：UTC-5）和下方的夏令时规则，或使用这台电脑的时区。",
+ "editor.w2.utc_computer": "使用这台电脑的时区",
+ "editor.w2.dst": "夏令时",
+ "editor.w2.dst_off": "关（全年标准时间）",
+ "editor.w2.dst_us": "美国 / 加拿大",
+ "editor.w2.dst_eu": "欧洲",
+ "editor.w2.dst_help": "电台根据 GPS 日期，在规则日期把时钟拨快或拨回一小时。Zulu 不变。"
 }

@@ -1668,8 +1668,12 @@
  "editor.col.tx_tone": "Tono TX",
  "editor.col.cc": "Código de color",
  "editor.col.ts": "Timeslot",
+ "editor.ts.auto": "Automático",
+ "editor.ts.auto_on": "Automático (TS{ts})",
  "editor.col.contact": "Contacto TX",
+ "editor.contact.show_all": "Mostrar los {n} contactos…",
  "editor.col.rx_list": "Lista de grupos RX",
+ "editor.col.rx_list_system": "Lista de grupos RX (la fija {name})",
  "editor.col.rx_only": "Solo RX",
  "editor.col.zone_skip": "Omitir en escaneo de zona",
  "editor.col.all_skip": "Omitir en escaneo de todos los canales",
@@ -2388,5 +2392,12 @@
  "editor.sig.play": "Reproducir",
  "editor.sig.roll": "La cadena como tono a lo largo del tiempo, {ms} ms",
  "editor.sig.no_audio": "Sin audio aquí",
- "editor.sig.empty": "Sin pasos: el sonido estándar"
+ "editor.sig.empty": "Sin pasos: el sonido estándar",
+ "editor.w2.utc_help": "El reloj es la hora del GPS: solo se muestra cuando el GPS tiene la hora. Ponga sus horas desde UTC en horario estándar (Nueva York: UTC-5) y la regla de horario de verano de abajo, o use la zona horaria de este equipo.",
+ "editor.w2.utc_computer": "Usar la zona horaria de este equipo",
+ "editor.w2.dst": "Horario de verano",
+ "editor.w2.dst_off": "No (horario estándar todo el año)",
+ "editor.w2.dst_us": "EE. UU. / Canadá",
+ "editor.w2.dst_eu": "Europa",
+ "editor.w2.dst_help": "La radio adelanta y atrasa el reloj una hora en las fechas de la regla, según la fecha del GPS. Zulu no cambia."
 }

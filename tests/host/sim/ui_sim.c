@@ -60,7 +60,8 @@
 //   theme:<name>        the color theme (sim_theme_find: dark, light, high_contrast, night)
 //   night:red|green|off W2WFP night mode's tint as the panel shows it (the PNG too)
 //   style:<name>        W2WFP display style: standard, tactical, modern; utcoff:<h> the clock's hours from UTC;
-//                       w2opt:<bits> the style extras; w2toast:bright|dark the Bright / Dark mode toast
+//                       w2opt:<bits> the style extras; w2toast:bright|dark the Bright / Dark mode toast;
+//                       w2color:<id>,<g|p>,<1-14> a contact color for that talkgroup (g) or radio (p)
 //   zonename:<name>     the zone on view is named this (_ = space); p25ch:<nac hex>,<tg> / nxdnch:<ran>,<grp> the
 //                       P25 / NXDN channel's NAC and talk group, RAN and group
 //   splash              draw the boot screen (put it last: nothing redraws over it)
@@ -68,7 +69,9 @@
 //   shot:<name>         save the screen (sim_set_shot_dir)
 //   expect:<key>=<value>   check (see check()); value "*" = anything; shows=<text> / hides=<text>: a drawn
 //                          text contains it / none does; markafter=<text> / nomarkafter=<text>: a mark is drawn just right of it / none is;
-//                          centered=<text>: a text that contains it is centered on the screen, to a character cell
+//                          centered=<text>: a text that contains it is centered on the screen, to a character cell;
+//                          onscreen=<text>: a text that contains it lies wholly on the screen; paper=<text>@<rgb565 hex>:
+//                          the color under it
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2277,6 +2280,7 @@ enum { SIM_GPS_NONE, SIM_GPS_SEARCH, SIM_GPS_FIX };
 static uint8_t sim_gps;
 static const hal_gps_t sim_gps_hal;	// every hook NULL: fitted, always on
 
+static uint32_t sim_gps_date = 11226;	// ddmmyy: 2026-12-01, standard time (gpsdate: changes it)
 bool ui_svc_position(ui_position_t *out)
 {
 	memset(out, 0, sizeof(*out));
@@ -2292,6 +2296,7 @@ bool ui_svc_position(ui_position_t *out)
 	out->speed_kmh = 4;
 	out->course = 45;
 	out->utc_hms = 123519;
+	out->date = sim_gps_date;
 	return true;
 }
 
@@ -2621,6 +2626,10 @@ static void advance(uint32_t ms)
 
 #if CONFIG_W2_STYLES
 static uint8_t sim_w2_extras;	// w2opt: the W2WFP style extras, until the next reset
+// W2WFP contact colors (w2wfp.md 38): one ID's, the w2color token's, until the next reset
+static uint32_t sim_color_id;
+static bool sim_color_group;
+static uint8_t sim_color;
 #endif
 
 void sim_reset(const sim_geom_t *g, sim_map_t map)
@@ -2631,7 +2640,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 #if CONFIG_W2_STYLES
 	(void)ui_svc_setting_set(UI_SET_W2_STYLE, 0);
 	(void)ui_svc_setting_set(UI_SET_W2_UTC_OFF, 0);
+	sim_gps_date = 11226;
 	sim_w2_extras = 0;
+	sim_color_id = 0;
 #endif
 	emergency_on = false;
 	sim_foreign = sim_held = false;
@@ -3032,6 +3043,33 @@ static bool check(const char *kv, char *err, size_t len)
 		}
 		snprintf(got, sizeof got, "%s", mark == (key[0] == 'm') ? want : mark ? "a mark after it" : "nothing after it");
 	}
+	else if (strcmp(key, "paper") == 0) {	// <text>@<rgb565 hex>: the color under the first text that contains it
+		char text[64];
+		snprintf(text, sizeof text, "%s", want);
+		char *at = strchr(text, '@');
+		if (at != NULL)
+			*at = '\0';
+		snprintf(got, sizeof got, "not shown");
+		for (int i = 0; i < live_n; i++) {
+			if (strstr(live[i].s, text) == NULL || live[i].s[0] == 0)
+				continue;
+			snprintf(got, sizeof got, "%.40s@%04X", text, (unsigned)gfx_get_pixel(live[i].x0, live[i].y0) & 0xFFFFu);
+			break;
+		}
+	}
+	else if (strcmp(key, "onscreen") == 0) {	// a text that contains the value lies wholly on the screen (none cut at an edge)
+		snprintf(got, sizeof got, "not shown");
+		for (int i = 0; i < live_n; i++) {
+			if (strstr(live[i].s, want) == NULL || live[i].s[0] == 0)
+				continue;
+			if (live[i].x0 >= 0 && live[i].y0 >= 0 && live[i].x1 <= gfx_width() && live[i].y1 <= gfx_height()) {
+				snprintf(got, sizeof got, "%s", want);
+				break;
+			}
+			snprintf(got, sizeof got, "cut: %d,%d-%d,%d on %dx%d", live[i].x0, live[i].y0, live[i].x1, live[i].y1,
+				gfx_width(), gfx_height());
+		}
+	}
 	else if (strcmp(key, "centered") == 0) {	// a text that contains the value, its middle within a cell of the screen's
 		snprintf(got, sizeof got, "not shown");
 		for (int i = 0; i < live_n; i++) {
@@ -3106,6 +3144,7 @@ static bool sim_w2_hide_tg;
 bool ui_svc_w2_hide_tg(uint16_t channel) { (void)channel; return sim_w2_hide_tg; }
 #if CONFIG_W2_STYLES
 uint8_t ui_svc_w2_style_extras(void) { return sim_w2_extras; }
+uint8_t ui_svc_w2_color(uint32_t id, bool group) { return id != 0 && id == sim_color_id && group == sim_color_group ? sim_color : 0; }
 #endif
 
 static bool run_token(char *t, char *err, size_t len)
@@ -3511,6 +3550,10 @@ static bool run_token(char *t, char *err, size_t len)
 		ui_apply_setting(UI_SET_W2_STYLE, v);
 		return true;
 	}
+	if (strcmp(t, "gpsdate") == 0 && arg != NULL) {	// W2WFP: the GPS date, ddmmyy (w2wfp.md 42)
+		sim_gps_date = (uint32_t)atol(arg);
+		return true;
+	}
 	if (strcmp(t, "utcoff") == 0 && arg != NULL) {	// W2WFP: the clock's hours from UTC (key 0x802B)
 		(void)ui_svc_setting_set(UI_SET_W2_UTC_OFF, atoi(arg));
 		ui_apply_setting(UI_SET_W2_UTC_OFF, atoi(arg));
@@ -3518,6 +3561,19 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 	if (strcmp(t, "w2opt") == 0 && arg != NULL) {	// W2WFP: the style extras (CODEPLUG_KEY_W2_STYLE_EXTRA)
 		sim_w2_extras = (uint8_t)atoi(arg);
+		changed();
+		return true;
+	}
+	if (strcmp(t, "w2color") == 0 && arg != NULL) {	// W2WFP: a contact color: w2color:<id>,<g|p>,<1-14>
+		char kind = 0;
+		unsigned id = 0, c = 0;
+		if (sscanf(arg, "%u,%c,%u", &id, &kind, &c) != 3) {
+			snprintf(err, len, "w2color:<id>,<g|p>,<color>");
+			return false;
+		}
+		sim_color_id = id;
+		sim_color_group = kind == 'g';
+		sim_color = (uint8_t)c;
 		changed();
 		return true;
 	}

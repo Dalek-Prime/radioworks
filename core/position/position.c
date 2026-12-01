@@ -246,6 +246,9 @@ uint8_t position_fix_for_satellite(position_fix_t *out, uint32_t now_ms)
 	return src;
 }
 
+#endif
+
+// Also the clock's daylight saving (W2WFP, w2wfp.md 42), not only satellite prediction
 bool position_utc_fields(uint32_t *date_ddmmyy, uint32_t *utc_hms, uint32_t now_ms)
 {
 	if (date_ddmmyy == NULL || utc_hms == NULL)
@@ -274,7 +277,6 @@ bool position_utc_fields(uint32_t *date_ddmmyy, uint32_t *utc_hms, uint32_t now_
 	UNLOCK();
 	return false;
 }
-#endif
 
 // The middle of the ambiguity cell (grid in 1e-7 degree, within the whole degree) the position is in
 static int32_t blur(int32_t v, int32_t grid)

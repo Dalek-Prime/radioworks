@@ -5,6 +5,7 @@
 // bug report (report.js). The working codeplug is kept in this browser (IndexedDB) so a reload doesn't lose edits.
 
 import { openRrImport } from "./rrpart.js";
+import { computerZone, DST_US, DST_EU, DST_MASK } from "../codeplug/clock.js";
 import { aliasOk, NXDN_ALIAS_MAX } from "../codeplug/nxdnalias.js";
 import { h, t, ROOT, HOME, button, notice, download, progressBar, num as fmtNum, date as fmtDate } from "../flasher/dom.js";
 import { equal } from "../flasher/bytes.js";
@@ -557,20 +558,35 @@ function radioTab() {
 		// The PTT tones, the plain way: the start or end signaling tone (RECORD_KEYS) on the speaker in every mode, the
 		// standard sound; Off silences it; Not set leaves the radio's own. Anything else set on the Signaling tones
 		// cards (on air, a chain of steps) reads as Custom and is left as it is
-		const pttTone = (name, label) => {
+		// W2WFP (w2wfp.md 40): PTT tone A and B, two other radios' talk permit sounds as tone chains on the speaker,
+		// measured from recordings (2026-12-01): A four quick notes, B one 1 kHz beep
+		const PTT_STYLES = {
+			tone_a: [[1570, 40], [1050, 40], [1570, 40], [1310, 50]],
+			tone_b: [[1000, 120]],
+		};
+		const chain = (steps) => ({ hz: [...steps.map((x) => x[0]), ...Array(SIG_STEPS - steps.length).fill(0)],
+			ms: [...steps.map((x) => x[1]), ...Array(SIG_STEPS - steps.length).fill(0)] });
+		const pttTone = (name, label, styles = false) => {
 			const rec = g[name];
 			const plain = (out) => rec && rec.dmr === out && rec.fm === out && rec.ms.every((x) => x === 0);
-			const now = rec == null ? "" : plain(2) ? "beep" : plain(1) ? "off" : "custom";
+			const style = styles && rec && rec.dmr === 2 && rec.fm === 2 ? Object.keys(PTT_STYLES).find((k) => {
+				const c = chain(PTT_STYLES[k]);
+				return c.hz.every((x, i) => x === rec.hz[i]) && c.ms.every((x, i) => x === rec.ms[i]);
+			}) : null;
+			const now = rec == null ? "" : plain(2) ? "beep" : plain(1) ? "off" : style ?? "custom";
 			const sel = h("select", { id: "g-" + name + "Ptt" },
 				h("option", { value: "" }, t("editor.general.not_set")),
 				h("option", { value: "beep" }, t("editor.w2.ptt_beep")),
+				styles ? h("option", { value: "tone_a" }, t("editor.w2.ptt_tone_a")) : null,
+				styles ? h("option", { value: "tone_b" }, t("editor.w2.ptt_tone_b")) : null,
 				h("option", { value: "off" }, t("editor.general.off")),
 				now === "custom" ? h("option", { value: "custom" }, t("editor.w2.ptt_custom")) : null);
 			sel.value = now;
 			sel.addEventListener("change", () => {
 				if (sel.value === "custom") return;
-				const out = sel.value === "beep" ? 2 : 1;
-				const next = sel.value === "" ? null : { dmr: out, fm: out, hz: Array(SIG_STEPS).fill(0), ms: Array(SIG_STEPS).fill(0) };
+				const out = sel.value === "off" ? 1 : 2;
+				const next = sel.value === "" ? null : PTT_STYLES[sel.value] ? { dmr: 2, fm: 2, ...chain(PTT_STYLES[sel.value]) }
+					: { dmr: out, fm: out, hz: Array(SIG_STEPS).fill(0), ms: Array(SIG_STEPS).fill(0) };
 				change(t("editor.undo.edit"), () => (S.model.general = { ...S.model.general, [name]: next }));
 			});
 			return h("div", { class: "form-row" }, h("label", { for: "g-" + name + "Ptt" }, label), sel,
@@ -594,7 +610,7 @@ function radioTab() {
 				h("div", { class: "form-row" }, h("label", { for: "g-tgShow" }, t("editor.w2.tg")),
 					enumSel("tgShow", [[0, t("editor.w2.tg0")], [1, t("editor.w2.tg1")], [2, t("editor.w2.tg2")]]),
 					h("span", { class: "small muted" }, t("editor.w2.tg_help"))),
-				pttTone("sigBegin", t("editor.w2.ptt_press")),
+				pttTone("sigBegin", t("editor.w2.ptt_press"), true),
 				pttTone("sigEnd", t("editor.w2.ptt_release")),
 				h("div", { class: "form-row" }, h("label", { for: "g-splash" }, t("editor.w2.splash")),
 					enumSel("splash", [[0, t("editor.w2.splash0")], [1, t("editor.w2.splash1")], [2, t("editor.w2.splash2")]]),
@@ -647,11 +663,42 @@ function radioTab() {
 							h("span", { class: "small muted" }, t("editor.w2.mode_help"))),
 						h("div", { class: "form-row" }, h("label", { for: "g-utcOffset" }, t("editor.w2.utc")),
 							enumSel("utcOffset", Array.from({ length: 27 }, (_, i) => [i - 12, "UTC" + (i - 12 >= 0 ? "+" : "") + (i - 12)])),
+							// W2WFP (w2wfp.md 42): the hours from UTC and the daylight saving rule from this computer's zone
+							button(t("editor.w2.utc_computer"), () => change(t("editor.undo.edit"), () => {
+								const z = computerZone();
+								const x = ((g.styleExtras ?? 0) & ~DST_MASK) | z.dst;
+								S.model.general = { ...S.model.general, utcOffset: z.offset, styleExtras: x === 0 && g.styleExtras == null ? null : x };
+							})),
 							h("span", { class: "small muted" }, t("editor.w2.utc_help"))),
-						h("div", { class: "form-row" }, h("label", { for: "g-styleExtras" }, t("editor.w2.extras")),
-							enumSel("styleExtras", [[0, t("editor.w2.extras0")], [1, t("editor.w2.extras1")], [2, t("editor.w2.extras2")],
-								[3, t("editor.w2.extras3")], [4, t("editor.w2.extras4")], [7, t("editor.w2.extras7")]]),
-							h("span", { class: "small muted" }, t("editor.w2.extras_help"))),
+						// W2WFP (w2wfp.md 38): the clock in local time or UTC (Zulu), bit 3 of the extras key; the extras below
+						// are its bits 0-2, each select keeping the other's
+						...(() => {
+							// each select owns its bits (mask) and keeps the others
+							const bits = (mask, v) => {
+								const next = ((g.styleExtras ?? 0) & ~mask) | v;
+								return next === 0 && g.styleExtras == null ? null : next;
+							};
+							const sel = (id, opts, val, onSet) => {
+								const el = h("select", { id }, ...opts.map(([v, label]) => h("option", { value: String(v) }, label)));
+								el.value = String(val);
+								el.addEventListener("change", () => change(t("editor.undo.edit"),
+									() => (S.model.general = { ...S.model.general, styleExtras: onSet(Number(el.value)) })));
+								return el;
+							};
+							return [
+								h("div", { class: "form-row" }, h("label", { for: "g-clock" }, t("editor.w2.clock")),
+									sel("g-clock", [[0, t("editor.w2.clock_local")], [8, t("editor.w2.clock_zulu")]], (g.styleExtras ?? 0) & 8, (v) => bits(8, v)),
+									h("span", { class: "small muted" }, t("editor.w2.clock_help"))),
+								h("div", { class: "form-row" }, h("label", { for: "g-dst" }, t("editor.w2.dst")),
+									sel("g-dst", [[0, t("editor.w2.dst_off")], [DST_US, t("editor.w2.dst_us")], [DST_EU, t("editor.w2.dst_eu")]],
+										(g.styleExtras ?? 0) & DST_MASK, (v) => bits(DST_MASK, v)),
+									h("span", { class: "small muted" }, t("editor.w2.dst_help"))),
+								h("div", { class: "form-row" }, h("label", { for: "g-styleExtras" }, t("editor.w2.extras")),
+									sel("g-styleExtras", [[0, t("editor.w2.extras0")], [1, t("editor.w2.extras1")], [2, t("editor.w2.extras2")],
+										[3, t("editor.w2.extras3")], [4, t("editor.w2.extras4")], [7, t("editor.w2.extras7")]], (g.styleExtras ?? 0) & 7, (v) => bits(7, v)),
+									h("span", { class: "small muted" }, t("editor.w2.extras_help"))),
+							];
+						})(),
 					];
 				})(),
 				h("div", { class: "form-row" }, h("label", { for: "g-nightLevel" }, t("editor.w2.night_level")),

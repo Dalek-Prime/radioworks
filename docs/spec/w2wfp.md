@@ -180,7 +180,8 @@ the link kept after its system is renamed).
 - **Group ID Scan** (DMR, NXDN, P25 conventional): an RX group list for the whole system, put on each of its digital
   channels at every save, as TOT and squelch are. A DMR channel hears only its TX contact's group without one.
   "New list from this system's talkgroups" makes a list of the groups its channels call (32 at most). Stored at
-  0x800B, a list number per system, cut after the last set.
+  0x800B, a list number per system, cut after the last set. While a system sets one, its channels' RX Group List (the channel form and
+  the grid) shows the system's list, locked, labeled "set by" the system: an edit there would be undone at the save.
 
 Tests: `site/tests/w2wfp.test.mjs` (the list onto DMR channels and not analog ones, through a save and a read; which
 modes fit which protocol).
@@ -722,8 +723,8 @@ at the foot, since it waits for OK. The other overlays (the low battery warning,
 style's own) are the standard ones.
 
 **Clock.** Modern's clock is GPS time (the radio keeps no other clock: its RTC has no driver), shown only while the GPS
-runs and has given a time, never 00:00. Key 0x802B (int, -12..14, absent 0) is the hours from UTC; daylight saving time
-is not applied.
+runs and has given a time, never 00:00. Key 0x802B (int, -12..14, absent 0) is the hours from UTC in standard time;
+daylight saving follows the rule in the Home extras' bits 4-5 (42).
 
 **Home extras** (key 0x802C, enum bits, absent 0): bit 0 Modern's last caller at idle ("LAST: Engine 4", the name or
 ID of the last call heard), bit 1 Modern's protocol line in full mode ("P25  TG 101  NAC 293"), bit 2 Tactical's last
@@ -755,6 +756,23 @@ and without GPS time, high contrast's fallback, the key in each direction and lo
 value), `site/tests/w2wfp.test.mjs` (the keys' round trip, the function's place). The simulator's tokens: `style:`,
 `utcoff:`, `w2opt:`, `w2toast:`, `night:`, `zonename:`, `p25ch:`, `nxdnch:`, `brightdarkkey`; `uiSim --batch` draws a
 list of scripts to PNGs and one contact sheet.
+### 30.1 A short screen (160x128 class)
+
+The layouts above are drawn for a 240x320 panel. On a screen under `UI_TALL_PX` (200 px) high, such as the DM-1701's
+160x120 view, the same parts stack from the fonts' heights instead of sitting at fixed rows. Nothing is dropped from
+Tactical; Modern leaves out its protocol line extra (bit 1 of 0x802C) and draws the zone, the banner and who under it in
+the small font, its battery 24x11. The status strip and title row on other screens stay the standard merged ones (the
+menus still take the style's colors, section 33). `CONFIG_W2_STYLES` and `CONFIG_W2_AUDIO` are on in the DM-1701's
+defaults (`boards/dm1701/config.mk`); its image is 720,612 B of 720 KB with them.
+
+| | Tactical | Modern |
+|---|---|---|
+| Status row | as above, a 3 px gap | the tower and bars, the clock, a 24x11 battery; a 1 px rule |
+| Then | PRESET and the protocol, the zone, the channel large, a rule, the info line and the talkgroup under it | the icons, the channel large, the zone (dim), the banner in the small font, who and the talkgroup |
+
+Tests: `uiFlowTest.c` `flows_w2_short` (each style at rest, in a call, transmitting and in a received emergency on
+160x120, every line wholly on the screen: the simulator's `onscreen=` check).
+
 ## 31. NXDN talk confirmation: the light, no tone
 
 A tone when the repeater confirms is not wanted. The confirmation is now a light, as on a Kenwood:
@@ -957,17 +975,19 @@ in the codeplug, as the radio and every other tool read it; it is still there as
 ### 37.1 The tree
 
 Each tab is a tree: **Conventional** and **Trunked**, then folders. In Trunked each trunked system (from Mode/Channel)
-is a folder. Inside either, an entry is a **group** (a folder of talkgroups or radios, named, e.g. "MHB") or a
+is a folder. An NXDN conventional system (its channels link to a system record, kind 4) is a folder under
+**Conventional**, after the groups: it isn't trunked. Inside either, an entry is a **group** (a folder of talkgroups or radios, named, e.g. "MHB") or a
 **single** talkgroup or radio.
 
 | Selected | The right side |
 |---|---|
 | Conventional, or a trunked system | New: a single entry or a group, made there |
-| A group | Its name, mode (conventional only) and, for talkgroups, a timeslot for all (or each its own); for radios, a zone to set on all. Its members in a table (number, name, timeslot or zone, what uses each talkgroup), Add a range (talkgroups, up to 100 at a time), Delete the group (its members go too; Undo brings them back), and New, which adds to the group |
-| A single entry | Name, number, mode (a conventional single only), timeslot or zone, the group it is in (None: single), Delete |
+| A group | Its name, mode (conventional only); for talkgroups, the systems it serves (37.4); for radios, the zones for all (37.5). Its members in a table (number, name, the zones for radios, what uses each talkgroup), Add a range (talkgroups, up to 100 at a time), Delete the group (its members go too; Undo brings them back), and New, which adds to the group |
+| A single entry | Name, number, mode (a conventional single only), the zones for a radio, the group it is in (None: single), Delete |
 
-A group gives its members its mode and trunked system, and when set its timeslot. A number is checked against the
-mode's range (contactmodes.js `ID_RANGES`): DMR talkgroups and unit IDs 1-16,777,215, P25 talkgroups 1-65,535 and unit
+A group gives its members its mode and trunked system. A talkgroup has no timeslot: the channel's timeslot decides
+(39 for a channel that finds its own), and the editor drops a stock CPS timeslot override from a talkgroup (cleared in
+the image on the next write). A number is checked against the mode's range (contactmodes.js `ID_RANGES`): DMR talkgroups and unit IDs 1-16,777,215, P25 talkgroups 1-65,535 and unit
 IDs 1-16,777,215, NXDN groups 1-65,535 and units 1-65,519. The radio still names a call from every contact as before
 (20, 28).
 
@@ -977,10 +997,12 @@ In the settings area, never in the contact records (a codeplug read by another t
 
 | Key | What |
 |---|---|
-| 0x8034 | The folders: a count, then per folder flags (bit 0 radios, else talkgroups; bits 1-2 the mode, 0 any, 1 DMR, 2 NXDN, 3 P25; bits 3-4 the timeslot, 0 each its own), the trunked system's number (0 none), the name's length and its UTF-8 bytes (16 at most). 100 folders at most |
+| 0x8034 | The folders: a count, then per folder flags (bit 0 radios, else talkgroups; bits 1-2 the mode, 0 any, 1 DMR, 2 NXDN, 3 P25; bits 3-4 unused, written 0), the trunked system's number (0 none), the name's length and its UTF-8 bytes (16 at most). 100 folders at most |
 | 0x8035 | Byte n-1: contact n's folder + 1, 0 none (a single) |
-| 0x8036 | Byte n-1: radio contact n's zone + 1, 0 none |
+| 0x8036 | Byte n-1: radio contact n's first zone + 1, 0 none |
 | 0x8037 | Byte n-1: channel n's contact list (a radios folder + 1) in bits 0-6, bit 7 private calls from it |
+| 0x803A | Per folder in order: a count, then the Mode/Channel systems it serves, each as its index + 1 (37.4) |
+| 0x803B | Per radio with zones: its contact number (u16 LE), a count, then each zone's index + 1 (37.5) |
 
 Each is cut after its last byte that isn't 0 and absent when none is used. An older codeplug has none of them: every
 talkgroup and radio is a single in Conventional, or in its system where 0x8028 names one.
@@ -991,4 +1013,135 @@ Mode/Channel shows, for the personality selected, **Contact list** (a group of r
 from this list**. Stored in 0x8037. The radio doesn't read it yet: it names calls from every contact as before, and its
 private call picker is unchanged. Reading it (the picker offering the channel's list, with MDC IDs later) is the next
 step.
+
+### 37.4 A talkgroup group's systems
+
+A talkgroup group (conventional) names the Mode/Channel systems it serves, as checkboxes: the conventional systems
+that carry the group's mode (DMR, NXDN or P25 ones, and Mixed; FM systems carry no talkgroups). Stored in 0x803A.
+
+A channel's **TX Contact** list (the Channels grid and form) then offers:
+
+1. Contacts of the channel's own mode (a DMR channel's DMR and any-mode contacts, a P25 or NXDN personality's own) and
+   of its own trunked system (none for a conventional channel).
+2. Of those, when groups serve the channel's system, only their talkgroups. A Mixed system's DMR channel so sees its
+   DMR groups, and its NXDN channel its NXDN groups.
+3. The channel's own contact, if it isn't one of them, and last **Show all N contacts**, which lists every contact
+   (in the form until it closes, in the grid until the page reloads).
+
+A system no group serves offers the whole of step 1, as before.
+
+### 37.5 A radio in several zones
+
+A radio contact has any number of zones: a fold of checkboxes in its row, on its own page and, for a group, **Zones for
+all** (the zones every member has: ticking one adds it to all, clearing one takes it from all). Stored in 0x803B;
+0x8036 keeps each radio's first zone. Model: `c.zones`, a list of zone objects.
+
+
+## 38. Tactical's clock, Zulu time, contact colors
+
+**Tactical's clock.** Tactical's Home shows the clock where SQ stood, and its status strip on the other screens shows it
+in the middle (moved right of the mode when they would touch). As Modern's, it is GPS time, shown only while the GPS
+runs and has given a time; without one Home shows SQ as before.
+
+**Zulu.** Bit 3 of the Home extras key (0x802C) shows the clock in UTC, written as the military do ("1432Z"), on both
+styles, whatever the hours from UTC (0x802B). Clear: local time, "09:32". The editor's Radio tab: **Clock time**, Local
+or Zulu, beside the hours from UTC; the extras select keeps bits 0-2 and this one bit 3.
+
+**Contact colors.** On the Modern style a received call's RX band (and the RX chip of the other screens' strip) takes a
+color given in the editor: the caller's, else the talkgroup's (or the radio called's). None: Modern's amber. An
+emergency stays red whatever the color; Tactical stays one ink. The text on the band is black or white by the color's
+luma, and the band still says RX, so the color is never the only sign.
+
+| | |
+|---|---|
+| Colors | 1-14: yellow, orange, pink, magenta, purple, indigo, sky, cyan, teal, green, lime, brown, gray, white. No red (the emergency's). The order never changes |
+| Key 0x8038 | 4 bytes per colored contact: its ID (u24, little endian), then bit 7 set for a talkgroup (group or all call), bits 0-3 the color. At most 32; the editor writes the first 32 colored contacts (one entry per ID and kind) and greys out the select past that |
+| Radio | `ui_svc_w2_color`: the table is read into RAM when a codeplug lands (129 bytes), looked up per frame without touching flash |
+| Editor | Talkgroups and Contacts tabs: a single entry's **Color**, with a swatch |
+
+Tests: `uiFlowTest.c` (Tactical's clock and SQ, Zulu on both styles, the band amber, the caller's and the talkgroup's
+color, the emergency's red: the simulator's `w2color:` token and `paper=` check), `radioCoreTest.c` `test_w2_style_keys`
+(the Zulu bit, the table, a radio and a talkgroup of one ID kept apart, past 32), `site/tests/w2wfp.test.mjs` (the key's
+round trip, at most 32, the Zulu bit).
+
+## 39. Auto timeslot
+
+A DMR channel's timeslot can be **Auto**: the radio finds the slot its talkgroups are on, and keeps it. For a channel
+whose slot isn't known, such as one imported from a list without a timeslot.
+
+| | As programmed (TS1, TS2) | Auto |
+|---|---|---|
+| Plays | its talkgroups on its slot | its talkgroups on either slot |
+| PTT talks on | its slot | the slot of the last call that played, else the programmed one |
+| Kept | in the channel record | the slot learned, in key 0x8039 |
+
+### 39.1 Learning
+
+When a call that played on an Auto channel ends, the radio core takes the call's slot (`radio_dmr_view_t.rx_ts`). A
+call that digital monitor played teaches nothing: it may not be one of the channel's. Learning only needs the slot to be
+known, so it takes a repeater's bursts (direct mode bursts carry no slot). The new slot is in force at once: PTT talks
+there, and the reply window stays (the stack hears both slots before and after, so the change is only the slot we
+transmit on, `dmr_call_configure`).
+
+The radio task doesn't write flash. The view carries the slot learned (`ts_learn_seq`, `ts_learn_ch`, `ts_learn_ts`);
+the UI writes it into 0x8039 as a storage job (`ui_svc_w2_ts_learned`). Until then, and on a codeplug that isn't ours
+(never written), the radio core holds it itself for one channel until power off. A key written by the editor (Auto
+off, or another slot) takes over from what the radio holds.
+
+### 39.2 Stored
+
+Key 0x8039, two bits a channel (channel n at bits 2(n-1), four channels a byte, low bits first): 0 as programmed, 1
+Auto with no slot learned, 2 Auto on TS1, 3 Auto on TS2. Cut after the last byte that isn't 0, absent when no channel
+is Auto. The radio changes 1, 2 or 3 to 2 or 3; never 0 (a channel stays as programmed unless the editor sets it).
+
+### 39.3 Editor
+
+The Timeslot picker (Channels grid and form) offers 1, 2 and Auto; Auto shows the slot learned, "Auto (TS2)". Reading
+the radio back shows every slot it learned. Picking 1 or 2 ends Auto. The channels CSV has a **Timeslot Auto** column:
+No, Auto, Auto TS1, Auto TS2. The EZ Importer (17.2) sets Auto on every DMR repeater channel of a sheet that has
+no timeslot column (note `ts_auto`); simplex DMR channels keep their slot, as direct mode bursts don't carry one.
+Confirmed on a DM-32UV through a repeater (2026-12-01).
+
+### 39.4 Debug link
+
+`dmr.ts_auto` (the channel's state), `dmr.ts_learn_ch` and `dmr.ts_learn_ts` (the last slot learned),
+[debuglink.md](debuglink.md) section `dmr`. `tools/scan_watch.py` logs them.
+
+### 39.5 Limits
+
+- One slot per channel: two talkgroups of one channel on different slots make it follow the last call heard.
+- Both slots heard means a call on the other slot for the channel's talkgroups plays even while the radio would have
+  talked on this one; a reply goes to the slot it came on.
+- The radio core holds one unwritten slot at a time: a second learned before the first is written replaces it in RAM.
+
+## 40. PTT tone A and B
+
+The Radio tab's **PTT press** tone offers, besides On and Off, **PTT tone A** and **PTT tone B**: the talk permit
+sounds of two other makes of radio, as the start signaling tone (key 0x0007, codeplug-settings.md 3.3) on the speaker
+in every mode, a chain of steps. No firmware change: the radio plays the chain as it plays any custom start tone.
+
+| Style | Steps (Hz, ms) | Measured from |
+|---|---|---|
+| PTT tone A | 1570 40, 1050 40, 1570 40, 1310 50 | a recording of a portable's talk permit (2026-12-01), four presses alike |
+| PTT tone B | 1000 120 | another portable's, three presses alike |
+
+The editor reads a start tone back as A or B when its steps are those exactly, else as Custom.
+
+## 42. Local time
+
+The clock (Modern, Tactical) shows local time: GPS UTC plus the hours from UTC (key 0x802B, standard time) plus one
+hour while daylight saving is in effect. Zulu (bit 3, 38) still shows UTC.
+
+| Home extras (0x802C) | Rule | Daylight saving |
+|---|---|---|
+| neither bit 4 nor 5 | none | never (Arizona, Hawaii, most of the world) |
+| bit 4 | US and Canada | 2nd Sunday of March 02:00 standard time to 1st Sunday of November 02:00 daylight time |
+| bit 5 | Europe | last Sunday of March to last Sunday of October, 01:00 UTC both |
+
+The rule needs the GPS date: with no date yet the clock shows standard time. `core/ui/clock_local.c`
+(`clock_local_minutes`), host test `clockLocalTest`.
+
+The editor's Radio tab: **Daylight saving** (Off, US / Canada, Europe) next to the hours from UTC, and **Use this
+computer's time zone**, which sets both from the computer's (New York: UTC-5, US / Canada). An older codeplug or one
+with no rule shows standard time, as before.
 

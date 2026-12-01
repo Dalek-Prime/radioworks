@@ -66,13 +66,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: w2wfp-dm32-firmware
-          path: |
-            build/dm32/rfoundry_dm32.bin
-            build/dm32/rfoundry_dm32.elf
-            build/dm32/rfoundry_dm32.map
+          # The image only, kept a day: the account's artifact storage (shared by its private repositories) filled with
+          # .elf and .map copies. The jobs after this one take it within minutes, and a release keeps its own copy
+          path: build/dm32/rfoundry_dm32.bin
           if-no-files-found: error
-          # The private repository's artifact storage is small: keep a build a few days (a release keeps its own copy)
-          retention-days: 5
+          retention-days: 1
 
   site:
     name: Site for the CPS
@@ -107,7 +105,8 @@ jobs:
           retention-days: 1
       # The same site, firmware included, on GitHub Pages: the CPS and the installer in a browser (the public repo's
       # main branch and its version tags)
-      - if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+      # (not in a private repository: no Pages there, and the artifact would count against its storage)
+      - if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && !github.event.repository.private
         uses: actions/upload-pages-artifact@v3
         with:
           path: build/site
@@ -157,7 +156,7 @@ jobs:
           name: w2wfp-cps-windows
           path: desktop/dist/*.exe
           if-no-files-found: error
-          retention-days: 5
+          retention-days: 1   # the largest artifact; a release keeps its own copy
 
   # A version tag (v1.0.0) publishes a release: the firmware and the CPS, where the CPS's Update and people look
   release:
@@ -188,7 +187,7 @@ jobs:
 
   pages:
     name: Web CPS (GitHub Pages)
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && !github.event.repository.private
     runs-on: ubuntu-24.04
     needs: site
     permissions:

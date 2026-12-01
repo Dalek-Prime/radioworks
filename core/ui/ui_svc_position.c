@@ -28,6 +28,9 @@ bool ui_svc_position(ui_position_t *out)
 	out->speed_kmh = g.speed_kmh;
 	out->course = g.course;
 	out->utc_hms = g.utc_hms;
+	uint32_t hms;
+	if (!position_utc_fields(&out->date, &hms, hal_millis()))
+		out->date = 0;	// no date yet: the clock shows standard time (w2wfp.md 42)
 	return true;
 }
 

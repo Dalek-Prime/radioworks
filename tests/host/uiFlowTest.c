@@ -1573,6 +1573,31 @@ static const flow_t flows_w2[] = {
 	  "shows=07:35", 0, false },
 	{ "W2 Modern Home: no GPS time, no clock", W2_DARK "style:modern utcoff:-5 " W2_P25, "wait:300", "hides=07:35 hides=12:35",
 	  0, false },
+	// w2wfp.md 38: Tactical's clock where SQ stood, Zulu (UTC with Z) in both styles; Modern's RX band in the caller's or
+	// its talkgroup's color, the emergency's red whatever the color
+	{ "W2 Tactical Home: the clock from GPS time", W2_DARK "style:tactical gps:fix utcoff:-5 " W2_P25, "wait:300",
+	  "shows=07:35 hides=SQ", 0, false },
+	{ "W2 Tactical Home: no GPS time, SQ", W2_DARK "style:tactical " W2_P25, "wait:300", "shows=SQ hides=07:35", 0, false },
+	{ "W2 Tactical Home: Zulu", W2_DARK "style:tactical gps:fix utcoff:-5 w2opt:8 " W2_P25, "wait:300",
+	  "shows=1235Z hides=07:35", 0, false },
+	{ "W2 Modern Home: Zulu", W2_DARK "style:modern gps:fix utcoff:-5 w2opt:8 " W2_P25, "wait:300",
+	  "shows=1235Z hides=07:35", 0, false },
+	// w2wfp.md 42: local time with daylight saving, from the GPS date (12:35Z)
+	{ "W2 Modern Home: US daylight saving in July", W2_DARK "style:modern gps:fix gpsdate:10726 utcoff:-5 w2opt:16 " W2_P25,
+	  "wait:300", "shows=08:35 hides=07:35", 0, false },
+	{ "W2 Modern Home: US rule in December, standard time", W2_DARK "style:modern gps:fix utcoff:-5 w2opt:16 " W2_P25,
+	  "wait:300", "shows=07:35", 0, false },
+	{ "W2 Tactical Home: Europe's summer time", W2_DARK "style:tactical gps:fix gpsdate:10726 utcoff:1 w2opt:32 " W2_P25,
+	  "wait:300", "shows=14:35", 0, false },
+	{ "W2 Tactical Home: Zulu ignores daylight saving", W2_DARK "style:tactical gps:fix gpsdate:10726 utcoff:-5 w2opt:24 " W2_P25,
+	  "wait:300", "shows=1235Z", 0, false },
+	{ "W2 Modern RX: no contact color, amber", W2_DARK "style:modern " W2_P25, "p25rx:3101234,101", "paper=RX@ECE4", 0, false },
+	{ "W2 Modern RX: the caller's color", W2_DARK "style:modern w2color:3101234,p,7 " W2_P25, "p25rx:3101234,101",
+	  "paper=RX@0D3D", 0, false },
+	{ "W2 Modern RX: the talkgroup's color", W2_DARK "style:modern w2color:101,g,1 " W2_P25, "p25rx:3101234,101",
+	  "paper=RX@FE62", 0, false },
+	{ "W2 Modern emergency stays red", W2_DARK "style:modern w2color:3101234,p,7 " W2_P25, "emergency:3101234,ENGINE_4",
+	  "paper=EMERGENCY@E249", 0, false },
 	{ "W2 Modern received emergency", W2_DARK "style:modern " W2_P25, "emergency:3101234,ENGINE_4",
 	  "screen=emergency shows=EMERGENCY centered=ENGINE_4", 0, false },
 	{ "W2 Tactical received emergency", W2_DARK "style:tactical " W2_P25, "emergency:3101234,ENGINE_4",
@@ -1587,6 +1612,24 @@ static const flow_t flows_w2[] = {
 	  false },
 	{ "W2 Bright / Dark mode from high contrast goes dark", "theme:high_contrast " W2_P25, "brightdarkkey",
 	  "toast=Dark_mode set7=0", 1, false },
+};
+
+// W2WFP (w2wfp.md 30.1): the styles on a short screen (the DM-1701's 160x120 view): every line of Home on the screen,
+// at rest, in a call and in a received emergency
+static const flow_t flows_w2_short[] = {
+	{ "W2 short Tactical Home", W2_DARK "style:tactical " W2_P25, "",
+	  "screen=home onscreen=PRESET_03 onscreen=LOCAL_REPEATERS onscreen=S onscreen=NAC_293", 0, false },
+	{ "W2 short Tactical Home: a call", W2_DARK "style:tactical " W2_P25, "p25rx:3101234,101",
+	  "screen=home onscreen=RX onscreen=ID_3101234 onscreen=TG_101", 0, false },
+	{ "W2 short Tactical received emergency", W2_DARK "style:tactical " W2_P25, "emergency:3101234,ENGINE_4",
+	  "screen=emergency onscreen=EMER onscreen=ENGINE_4", 0, false },
+	{ "W2 short Modern Home", W2_DARK "style:modern " W2_P25, "",
+	  "screen=home onscreen=OPS_1 onscreen=Local_repeaters onscreen=P25", 0, false },
+	{ "W2 short Modern Home: a call", W2_DARK "style:modern " W2_P25, "p25rx:3101234,101",
+	  "screen=home onscreen=RX centered=ID_3101234 onscreen=ID_3101234 onscreen=TG_101", 0, false },
+	{ "W2 short Modern Home: transmitting", W2_DARK "style:modern " W2_P25, "pttdown", "screen=home onscreen=TX", 1, false },
+	{ "W2 short Modern received emergency", W2_DARK "style:modern " W2_P25, "emergency:3101234,ENGINE_4",
+	  "screen=emergency onscreen=EMERGENCY onscreen=ENGINE_4", 0, false },
 };
 #endif
 
@@ -2437,6 +2480,8 @@ int main(void)
 #if CONFIG_W2_STYLES
 	for (size_t i = 0; i < sizeof flows_w2 / sizeof flows_w2[0]; i++)
 		run_flow(&flows_w2[i], sim_geom_find("240x320i10x5"), SIM_MAP_K, "K DM-32 styles");
+	for (size_t i = 0; i < sizeof flows_w2_short / sizeof flows_w2_short[0]; i++)
+		run_flow(&flows_w2_short[i], sim_geom_find("160x120i5"), SIM_MAP_K, "K short styles");
 #endif
 	printf("# %d flows run\n", flows_run);
 	about_checks();

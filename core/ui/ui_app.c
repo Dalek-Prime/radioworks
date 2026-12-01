@@ -2566,6 +2566,9 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
 #endif
 	ui_svc_poll();
 	ui_svc_keys_poll();
+#if CONFIG_DMR
+	ui_svc_w2_ts_learned(v->dmr.ts_learn_seq, v->dmr.ts_learn_ch, v->dmr.ts_learn_ts);	// W2WFP Auto timeslot
+#endif
 	if (ui_svc_w2_take()) {		// W2WFP: a codeplug set them (ui_svc_storage.c w2_ui_keys)
 		static const uint8_t w2_ids[] = { UI_SET_UPDOWN_HOME, UI_SET_AUTO_LOCK_S, UI_SET_W2_HOME, UI_SET_W2_TG,
 						  UI_SET_PTT_LOCKED,

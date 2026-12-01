@@ -609,8 +609,20 @@ static bool kv_is_tone(uint16_t key) { return key >= CODEPLUG_KEY_CALL_END_TONE 
 // W2WFP: the scan lists live in the settings area (w2wfp.md 18), which this test's fake codeplug has none of
 static int16_t kv_cmode = -1;	// W2WFP: byte 0 of the contacts' modes (w2wfp.md 20), -1 absent
 static int16_t kv_csys3 = -1;	// W2WFP: contact 3's trunked system (w2wfp.md 28), -1 the key absent
+static int16_t kv_tsauto_len = -1;	// W2WFP Auto timeslot (w2wfp.md 39): the key's bytes, -1 absent
+static uint8_t kv_tsauto[8];
 int codeplug_kv_get_at(uint16_t key, uint16_t offset, void *buf, uint16_t max)
 {
+	if (key == CODEPLUG_KEY_W2_TS_AUTO) {
+		if (kv_tsauto_len < 0) {
+			return -1;
+		}
+		if (offset >= (uint16_t)kv_tsauto_len || max == 0) {
+			return 0;
+		}
+		*(uint8_t *)buf = kv_tsauto[offset];
+		return 1;
+	}
 	if (key == CODEPLUG_KEY_W2_CONTACT_SYS && kv_csys3 >= 0 && max != 0) {
 		if (offset > 2) {
 			return 0;
@@ -631,6 +643,10 @@ int codeplug_kv_get_at(uint16_t key, uint16_t offset, void *buf, uint16_t max)
 #if CONFIG_W2_STYLES
 // W2WFP display styles' keys, 0x8029-0x802C (w2wfp.md 30): one stored byte each, -1 absent
 static int16_t kv_w2s[4] = { -1, -1, -1, -1 };
+#if CONFIG_W2_STYLES
+static uint8_t kv_colors[4 * 40];	// W2WFP contact colors (CODEPLUG_KEY_W2_CCOLOR), kv_colors_len bytes of it; -1 absent
+static int kv_colors_len = -1;
+#endif
 #endif
 
 int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
@@ -645,6 +661,13 @@ int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 			*(uint8_t *)buf = (uint8_t)v;
 		}
 		return 1;
+	}
+	if (key == CODEPLUG_KEY_W2_CCOLOR) {
+		if (kv_colors_len < 0) {
+			return -1;
+		}
+		memcpy(buf, kv_colors, max < (uint16_t)kv_colors_len ? max : (uint16_t)kv_colors_len);
+		return kv_colors_len;
 	}
 #endif
 	if (kv_is_sig(key)) {
@@ -1939,6 +1962,7 @@ static void test_tone_lists(void)
 // Advance in 5 ms steps: a modem slot every 30 ms, the stack tick every RADIO_TICK_MS, the status poll every
 // RADIO_POLL_MS
 static int16_t burst_rssi = -85;	// what the simulated modem reports per burst (0 = it doesn't)
+static int8_t burst_ts;			// 0: bursts as a direct mode station sends them; 1 / 2: a repeater's, on that slot
 static bool rssi_alt;			// the fake radio's reading alternates strong / floor every 30 ms (TDMA)
 
 static void run(uint32_t ms)
@@ -1979,7 +2003,8 @@ static void burst_lc(const uint8_t lc[9], uint8_t cc, bool terminator)
 	dmr_burst_t b;
 	memset(&b, 0, sizeof(b));
 	b.kind = terminator ? DMR_BURST_TERMINATOR_LC : DMR_BURST_VOICE_LC_HEADER;
-	b.sync = DMR_SYNC_MS;
+	b.sync = burst_ts != 0 ? DMR_SYNC_BS : DMR_SYNC_MS;
+	b.ts = burst_ts;
 	b.cc = cc;
 	b.crc_ok = true;
 	b.in_step = true;
@@ -1994,7 +2019,8 @@ static void burst_voice(uint8_t index, uint8_t cc, const uint8_t *lc)
 	memset(&b, 0, sizeof(b));
 	b.kind = DMR_BURST_VOICE;
 	b.voice_index = index;
-	b.sync = index == 0 ? DMR_SYNC_MS : DMR_SYNC_NONE;
+	b.sync = index != 0 ? DMR_SYNC_NONE : burst_ts != 0 ? DMR_SYNC_BS : DMR_SYNC_MS;
+	b.ts = burst_ts;
 	b.cc = cc;
 	b.crc_ok = true;
 	b.in_step = true;
@@ -2037,6 +2063,78 @@ static void dmr_start(bool codec)
 	codec_present = codec;
 	start();
 	req(RREQ_ZONE_POS, 3);		// channel 4: DMR, CC 2, TS 1, talk target TG 201, listen list 1
+	run(50);
+}
+
+// W2WFP Auto timeslot (docs/spec/w2wfp.md 39): an Auto channel plays its talkgroups on either slot of the repeater,
+// talks on the slot of the last call that played (the reply window kept), and the UI's write of the key takes over
+// from what the radio learned. A channel as programmed hears its own slot only
+static void ts_auto_key(uint8_t ch4)
+{
+	kv_tsauto_len = 1;
+	kv_tsauto[0] = (uint8_t)(ch4 << 6);	// channel 4: bits 6-7 of byte 0
+	kv_serial++;
+	run(50);
+}
+
+static void test_dmr_ts_auto(void)
+{
+	const radio_dmr_view_t *d = &sm.view.dmr;
+	dmr_start(false);
+	chans[4].tx_hz = 433500000;	// through a repeater: slots known from its bursts
+	req(RREQ_ZONE_POS, 0);
+	run(50);
+	req(RREQ_ZONE_POS, 3);
+	run(50);
+	CHECK(d->rmo && d->ts == 1 && d->ts_auto == 0);
+
+	// As programmed (TS1): Main Ops on TS2 isn't heard
+	burst_ts = 2;
+	hear_call(true, 201, 9991234, 2, 1, false);
+	CHECK(d->state != RDMR_RX);
+	burst_lc((uint8_t[9]){ 0 }, 2, true);
+	run(600);
+
+	// Auto: the same call plays, and when it ends PTT talks on TS2
+	uint8_t seq = d->ts_learn_seq;
+	ts_auto_key(1);
+	CHECK(d->ts_auto == 1 && d->ts == 1);
+	hear_call(true, 201, 9991234, 2, 1, false);
+	CHECK(d->state == RDMR_RX && d->rx_ts == 2);
+	uint8_t lc[9];
+	mk_lc(lc, true, 201, 9991234);
+	burst_lc(lc, 2, true);
+	run(100);
+	CHECK(d->state == RDMR_IDLE && d->ts == 2 && d->ts_auto == 3);
+	CHECK(d->ts_learn_seq == (uint8_t)(seq + 1u) && d->ts_learn_ch == 4 && d->ts_learn_ts == 2);
+	CHECK(sm.ts_auto_ch == 4 && sm.ts_auto_ram == 3);
+
+	// Another talkgroup on TS1 isn't ours: nothing learned
+	burst_ts = 1;
+	hear_call(true, 777, 9991234, 2, 1, true);
+	CHECK(d->ts == 2 && d->ts_learn_seq == (uint8_t)(seq + 1u));
+
+	// TG 9 (the listen list) on TS1: learned at its end, and its reply window stays
+	hear_call(true, 9, 9995555, 2, 1, true);
+	CHECK(d->ts == 1 && d->ts_auto == 2 && d->ts_learn_ts == 1 && d->ts_learn_seq == (uint8_t)(seq + 2u));
+	CHECK(d->reply_active && d->target_id == 9);
+
+	// The UI keeps it in the key: the radio's copy gives way to it
+	ts_auto_key(2);
+	CHECK(sm.ts_auto_ch == 0 && d->ts_auto == 2 && d->ts == 1);
+	// The editor sets the channel back to as programmed (TS1): TS2 is not heard again
+	ts_auto_key(0);
+	CHECK(d->ts_auto == 0 && d->ts == 1);
+	burst_ts = 2;
+	hear_call(true, 201, 9991234, 2, 1, false);
+	CHECK(d->state != RDMR_RX);
+	burst_lc((uint8_t[9]){ 0 }, 2, true);
+	run(600);
+
+	burst_ts = 0;
+	kv_tsauto_len = -1;
+	kv_serial++;
+	chans[4].tx_hz = chans[4].rx_hz;
 	run(50);
 }
 
@@ -5844,13 +5942,45 @@ static void test_w2_style_keys(void)
 	kv_w2s[0] = 5;
 	kv_w2s[1] = -1;
 	kv_w2s[2] = 20;
-	kv_w2s[3] = 9;
+	kv_w2s[3] = 64;	// bits 4-5 are the daylight saving rule (w2wfp.md 42)
 	CHECK(ui_svc_setting_set(UI_SET_THEME, 1));
 	cp_serial++;
 	ui_svc_keys_poll();
 	CHECK(ui_svc_setting_get(UI_SET_W2_STYLE) == 0 && ui_svc_setting_get(UI_SET_W2_UTC_OFF) == 0);
 	CHECK(ui_svc_w2_style_extras() == 0 && ui_svc_setting_get(UI_SET_THEME) == 1);
 	CHECK(kv_style_writes == 0);	// what a codeplug set, out of range included, is never written back
+	// The clock's Zulu bit (w2wfp.md 38) is in range now
+	kv_w2s[3] = 8;
+	cp_serial++;
+	ui_svc_keys_poll();
+	CHECK(ui_svc_w2_style_extras() == 8);
+	// The daylight saving rule (w2wfp.md 42): bits 4-5, with Zulu and the others kept
+	kv_w2s[3] = 16 | 8 | 1;
+	cp_serial++;
+	ui_svc_keys_poll();
+	CHECK(ui_svc_w2_style_extras() == 25);
+	kv_w2s[3] = -1;
+	// Contact colors (w2wfp.md 38): a radio and a talkgroup of one ID kept apart; past the radio's 32, none
+	static const uint8_t two[] = { 101, 0, 0, 7, 101, 0, 0, 0x80 | 10, 0x34, 0x12, 0x2F, 0x80 | 15 };
+	memcpy(kv_colors, two, sizeof two);
+	kv_colors_len = (int)sizeof two;
+	cp_serial++;
+	ui_svc_keys_poll();
+	CHECK(ui_svc_w2_color(101, false) == 7 && ui_svc_w2_color(101, true) == 10);
+	CHECK(ui_svc_w2_color(0x2F1234, true) == 15 && ui_svc_w2_color(0x2F1234, false) == 0 && ui_svc_w2_color(0, true) == 0);
+	for (unsigned i = 0; i < 40; i++) {
+		kv_colors[i * 4] = (uint8_t)(i + 1);
+		kv_colors[i * 4 + 1] = kv_colors[i * 4 + 2] = 0;
+		kv_colors[i * 4 + 3] = 0x80 | 1;
+	}
+	kv_colors_len = 4 * 40;
+	cp_serial++;
+	ui_svc_keys_poll();
+	CHECK(ui_svc_w2_color(32, true) == 1 && ui_svc_w2_color(33, true) == 0);
+	kv_colors_len = -1;
+	cp_serial++;
+	ui_svc_keys_poll();
+	CHECK(ui_svc_w2_color(101, false) == 0);
 	// Set on the radio (Settings > Display > Display style): written to the codeplug's key, once
 	CHECK(ui_svc_setting_set(UI_SET_W2_STYLE, 1));
 	ui_svc_keys_poll();
@@ -11921,6 +12051,7 @@ int main(void)
 	test_temp_bw_tone();
 	test_tone_lists();
 	test_dmr_rx();
+	test_dmr_ts_auto();
 	test_dmr_rssi_hold();
 	test_fm_rssi_raw();
 	test_dmr_tx();

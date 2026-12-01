@@ -7,6 +7,7 @@
 #include "board.h"
 #include "ui_screens.h"
 #include "fmt.h"
+#include "clock_local.h"	// W2WFP: the clock's local time (w2wfp.md 42)
 #include "i18n.h"
 #include "ui_svc.h"
 #include "cjk_font.h"	// CJK_FONT_H: the line height a CJK language needs (CONFIG_LANG_ZH)
@@ -4643,6 +4644,10 @@ void ui_w2_facts(const radio_view_t *v, const ui_state_t *s, ui_w2_facts_t *f)
 		w2_who(f->last, sizeof f->last, v->air_src_name, v->air_src_id);
 #endif
 	if (f->rx) {
+		// W2WFP (w2wfp.md 38): the caller's color, else the talkgroup's (or the radio called's)
+		f->color = ui_svc_w2_color(src, false);
+		if (f->color == 0)
+			f->color = ui_svc_w2_color(dst, group);
 		w2_who(f->who, sizeof f->who, name, src);
 		if (!group || (dst != 0 && !hide_tg))
 			w2_target(f->target, sizeof f->target, dst, dst_name, group, s->w2_tg);
@@ -4670,9 +4675,14 @@ void ui_w2_facts(const radio_view_t *v, const ui_state_t *s, ui_w2_facts_t *f)
 	f->gps_fix = s->gps == UI_GPS_FIX;
 	if ((s->gps == UI_GPS_SEARCH || s->gps == UI_GPS_FIX) && ui_svc_position(&p)) {
 		if (p.utc_hms != 0xFFFFFFFFu) {
-			int hh = (int)(p.utc_hms / 10000u) + s->w2_utc_off;
-			f->hh = (uint8_t)((hh % 24 + 24) % 24);
-			f->mm = (uint8_t)(p.utc_hms / 100u % 100u);
+			f->zulu = (ui_svc_w2_style_extras() & 8u) != 0;	// UTC, shown with Z (w2wfp.md 38)
+			// Local: the hours from UTC and the daylight saving rule, bits 4-5 (w2wfp.md 42)
+			uint8_t x = ui_svc_w2_style_extras();
+			clock_dst_t rule = (x & 16u) ? CLOCK_DST_US : (x & 32u) ? CLOCK_DST_EU : CLOCK_DST_NONE;
+			uint16_t mins = f->zulu ? (uint16_t)(p.utc_hms / 10000u * 60u + p.utc_hms / 100u % 100u) :
+					clock_local_minutes(p.date, p.utc_hms, s->w2_utc_off, rule);
+			f->hh = (uint8_t)(mins / 60u % 24u);
+			f->mm = (uint8_t)(mins % 60u);
 			f->clock = true;
 		}
 	}

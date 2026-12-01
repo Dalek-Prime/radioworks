@@ -299,7 +299,9 @@ typedef struct {
 	bool scan;
 	const char *scan_name;		// the scan list's name, or NULL (the zone's own channels)
 	bool clock;			// hh, mm valid (GPS time and the offset)
+	bool zulu;			// the clock is UTC (style extras bit 3): shown with Z
 	uint8_t hh, mm;
+	uint8_t color;			// RX: the caller's contact color, else its talkgroup's (1-15), 0 none (w2wfp.md 38)
 	bool gps_fix;
 } ui_w2_facts_t;
 // A style's power word: D while the channel takes the radio's own power (its record asks for the default level and no

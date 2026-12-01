@@ -90,6 +90,16 @@ const asBool = (s) => {
 };
 const yesNo = (v) => (v ? "Yes" : "No");
 
+const TS_AUTO = ["No", "Auto", "Auto TS1", "Auto TS2"];
+const asTsAuto = (s) => {
+	const v = s.trim().toLowerCase().replace(/\s+/g, " ");
+	if (v === "" || NO.has(v)) return 0;
+	if (v === "auto" || YES.has(v)) return 1;
+	if (v === "auto ts1" || v === "auto 1") return 2;
+	if (v === "auto ts2" || v === "auto 2") return 3;
+	throw new Bad("bad_value", { value: s.trim(), allowed: TS_AUTO.join(", ") });
+};
+
 const asInt = (lo, hi, blank) => (s) => {
 	s = s.trim();
 	if (s === "" && blank !== undefined) return blank;
@@ -311,6 +321,8 @@ export const TABLES = {
 			c("Squelch", "squelch", asInt(0, 21, 0)),
 			c("Color Code", "colorCode", asInt(0, 15, 1), undefined, ["CC", "Colour Code"]),
 			c("Timeslot", "timeslot", asInt(1, 2, 1), undefined, ["TS", "Time Slot", "Slot"]),
+			// W2WFP (w2wfp.md 39): Auto timeslot, and the slot the radio learned ("Auto TS2"); No as programmed
+			c("Timeslot Auto", "tsAuto", asTsAuto, (r) => TS_AUTO[r.tsAuto ?? 0], ["TS Auto", "Auto Timeslot"]),
 			ref("TX Contact", "contact", "contacts", ["Contact"]),
 			ref("RX Group List", "rxList", "rxLists", ["Group List", "RX List"]),
 			ref("APRS", "aprs", "aprs", ["APRS Configuration"]),

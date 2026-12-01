@@ -17,7 +17,7 @@ import {
 import { parseTone, nameBytes } from "./fields.js";
 import { readHeader } from "./iddb.js";
 import { decodeKpg, encodeKpg, syncKpg } from "./kpg.js";
-import { decodeContactModes, encodeContactModes, idOutOfRange, decodeContactSystems, encodeContactSystems } from "./contactmodes.js";
+import { decodeContactModes, encodeContactModes, idOutOfRange, decodeContactSystems, encodeContactSystems, decodeContactColors, encodeContactColors } from "./contactmodes.js";
 import { decodeNxdnAlias, encodeNxdnAlias } from "./nxdnalias.js";
 import { decodeFolders, encodeFolders } from "./contactfolders.js";
 import { decodeScans, encodeScans, scanEntries, tidyScanLists, LISTS_MAX as SCAN_LISTS_MAX, CHANNELS_MAX as SCAN_CHANNELS_MAX } from "./scanlists.js";
@@ -36,7 +36,9 @@ export function decode(image) {
 	};
 	for (let n = 1; n <= LIMITS.contacts; n++) {
 		const c = decodeContact(b.subarray(CONTACTS + (n - 1) * CONTACT_SIZE, CONTACTS + n * CONTACT_SIZE));
-		if (c) m.contacts.push({ number: n, ...c });
+		// W2WFP: a talkgroup has no timeslot of its own; the channel's decides (a stock override is dropped, and
+		// cleared in the image on the next write)
+		if (c) m.contacts.push({ number: n, ...c, ...(c.type === "private" ? {} : { timeslot: 0 }) });
 	}
 	for (let n = 1; n <= LIMITS.rxLists; n++) {
 		const count = b[LIST_COUNTS + n - 1];
@@ -72,10 +74,12 @@ export function decode(image) {
 		m.zones.push({ name: z.name, channels: z.channels.map((x) => find(m.channels, x)), slot });
 	}
 	decodeHideTg(m, b);	// W2WFP
+	decodeTsAuto(m, b);	// W2WFP
 	decodeKpg(m, b);	// W2WFP: systems, personalities, linked copies
 	decodeScans(m, b);	// W2WFP: scan lists, and the list each zone scans
 	decodeContactModes(m, b);	// W2WFP: each contact's mode
 	decodeContactSystems(m, b);	// W2WFP: each contact's trunked system
+	decodeContactColors(m, b);	// W2WFP: each contact's color (w2wfp.md 38)
 	decodeFolders(m, b);	// W2WFP: talkgroup and contact folders, radios' zones, channels' contact lists
 	decodeNxdnAlias(m, b);	// W2WFP: the NXDN alias
 	return m;
@@ -183,10 +187,12 @@ export function encode(m) {
 	}
 	for (let bank = 0; bank < 8; bank++) b.set(bits.subarray(bank * 16, bank * 16 + 16), bankBitmap(bank));
 	encodeHideTg(m, b);
+	encodeTsAuto(m, b);
 	encodeKpg(m, b);
 	encodeScans(m, b);	// W2WFP: scan lists, after the channels have their numbers
 	encodeContactModes(m, b);	// W2WFP: each contact's mode, after the contacts have their numbers
 	encodeContactSystems(m, b);	// W2WFP: each contact's trunked system
+	encodeContactColors(m, b);	// W2WFP: each contact's color (w2wfp.md 38)
 	encodeFolders(m, b, LIMITS);	// W2WFP: folders, zones, contact lists
 	encodeNxdnAlias(m, b);	// W2WFP: the NXDN alias
 	m.vfo.forEach((c, i) => c && putChannel(b.subarray(VFO[i], VFO[i] + CH_SIZE), c));
@@ -212,6 +218,7 @@ export function encode(m) {
 	for (let n = 1; n <= LIMITS.contacts; n++) {
 		const r = b.subarray(CONTACTS + (n - 1) * CONTACT_SIZE, CONTACTS + n * CONTACT_SIZE);
 		const c = contacts.get(n), have = decodeContact(r);
+		if (c && c.type !== "private") c.timeslot = 0;	// W2WFP: the channel's timeslot, never a talkgroup's
 		if (c && !same(have, c, ["name", "id", "type", "timeslot"])) encodeContact(c, r);
 		else if (!c && have) r.fill(0xFF);
 	}
@@ -276,7 +283,7 @@ function fixLucz(b, m) {
 export function newChannel(fields = {}) {
 	return {
 		number: null, name: "", rxHz: 446006250, txHz: 446006250, mode: "fm", power: 0, tot: 0, rxTone: "",
-		txTone: "", bw: 12.5, rxOnly: false, allSkip: false, zoneSkip: false, hideTg: false, vox: false, squelch: 0, colorCode: 1,
+		txTone: "", bw: 12.5, rxOnly: false, allSkip: false, zoneSkip: false, hideTg: false, tsAuto: 0, vox: false, squelch: 0, colorCode: 1,
 		timeslot: 1, contact: null, rxList: null, aprs: null, dmrId: 0, noBeep: false, noEco: false, dmo: false,
 		roam: false, aliasTs1: 0, aliasTs2: 0, useLocation: false, lat: 0, lon: 0, sfr: false, sfrA: 0, sfrB: 0,
 		toneBurst: false, acceptBadCrc: false, kind: 0, w2sys: -1, w2link: null, ...fields,
@@ -462,4 +469,35 @@ function encodeHideTg(m, b) {
 	if (area.state === "newer") return;
 	const entries = dedupe(area.entries);
 	putArea(b, n === 0 ? deleteValue(entries, W2_HIDE_TG) : setValue(entries, W2_HIDE_TG, want));
+}
+
+// W2WFP (docs/spec/w2wfp.md 39): Auto timeslot, key 0x8039, two bits a channel (channel n at bits 2(n-1)): 0 as
+// programmed, 1 Auto with no slot learned, 2 Auto on TS1, 3 Auto on TS2. The radio writes 2 or 3 when a call shows the
+// slot, so reading the radio back shows what it learned. Read into each channel's tsAuto; written only when it
+// changed, and removed when no channel is Auto
+export const W2_TS_AUTO = 0x8039;
+
+export function decodeTsAuto(m, b) {
+	const v = getValue(decodeArea(b).entries, W2_TS_AUTO);
+	for (const c of m.channels) {
+		const i = c.number - 1;
+		c.tsAuto = v && i >= 0 && (i >> 2) < v.length ? (v[i >> 2] >> (2 * (i & 3))) & 3 : 0;
+	}
+}
+
+function encodeTsAuto(m, b) {
+	const bits = new Uint8Array(LIMITS.channels / 4);
+	for (const c of m.channels) {
+		const a = c.mode === "dmr" && !c.kind ? (c.tsAuto ?? 0) & 3 : 0;
+		if (c.number && a) bits[(c.number - 1) >> 2] |= a << (2 * ((c.number - 1) & 3));
+	}
+	let n = bits.length;
+	while (n > 0 && bits[n - 1] === 0) n--;
+	const want = bits.slice(0, n);
+	const area = decodeArea(b);
+	const have = getValue(area.entries, W2_TS_AUTO);
+	if ((have == null && n === 0) || (have != null && have.length === n && have.every((x, i) => x === want[i]))) return;
+	if (area.state === "newer") return;
+	const entries = dedupe(area.entries);
+	putArea(b, n === 0 ? deleteValue(entries, W2_TS_AUTO) : setValue(entries, W2_TS_AUTO, want));
 }

@@ -88,6 +88,20 @@ what is on a frequency.
 - Or press **\***, **5**.
 - To have it on every time you pick a DMR channel: **Settings > Talk & listen > Monitor by default**.
 
+## Auto timeslot
+
+Don't know which timeslot a repeater's talkgroup is on? Set the channel's **Timeslot** to **Auto** in the Codeplug
+Editor (Channels).
+
+- The radio plays the channel's talkgroups on either slot.
+- When a call ends, the radio remembers its slot, and PTT talks on that slot from then on. It keeps it after power off.
+- Read the radio back: the Timeslot column shows what it learned, such as **Auto (TS2)**. Export Channels to CSV to
+  keep the list.
+- Pick 1 or 2 to fix the slot again.
+- The EZ Importer sets Auto on the DMR repeater channels of a spreadsheet that has no timeslot column.
+
+Digital monitor calls don't teach it anything. It learns from a repeater; in direct mode the radio can't tell the slot.
+
 ## Handy DMR features
 
 | Feature | How |
@@ -109,7 +123,7 @@ systems is the next goal on [Ko-fi](https://ko-fi.com/w2wfp).
 ## DMR checklist when you can't hear a repeater
 
 1. Frequency, offset and **color code** match the repeater.
-2. The **timeslot** is right for that talkgroup.
+2. The channel's **timeslot** is right for that talkgroup.
 3. The talkgroup is the channel's **TX contact** or in its **RX group list**.
 4. Your **DMR ID** is set on the Radio tab (some repeaters ignore radios without one).
 5. Try **Digital monitor**: if you hear it now, the problem is the talkgroup or slot, not the radio.

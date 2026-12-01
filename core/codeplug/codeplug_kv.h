@@ -50,7 +50,7 @@
 #define CODEPLUG_KEY_W2_STYLE	0x8029u	// enum: W2WFP display style, 0 Standard, 1 Tactical, 2 Modern (w2wfp.md 30)
 #define CODEPLUG_KEY_W2_MODE	0x802Au	// enum: W2WFP Bright mode / Dark mode, 0 bright (the light theme), 1 dark (absent: the radio's)
 #define CODEPLUG_KEY_W2_UTC_OFF	0x802Bu	// int: W2WFP the clock's hours from UTC, -12..14 (absent: 0)
-#define CODEPLUG_KEY_W2_STYLE_EXTRA	0x802Cu	// enum: W2WFP style extras, bit 0 Modern's LAST line, 1 its protocol line, 2 Tactical simple's LAST line
+#define CODEPLUG_KEY_W2_STYLE_EXTRA	0x802Cu	// enum: W2WFP style extras, bit 0 Modern's LAST line, 1 its protocol line, 2 Tactical simple's LAST line, 3 the clock in UTC (Zulu), 4 US daylight saving, 5 European summer time
 // W2WFP audio (w2wfp.md 36), each taken when it changes from the value last seen (absent: the radio's own setting)
 #define CODEPLUG_KEY_W2_MIC_SENS	0x802Du	// enum: Mic sensitivity, 0 Medium, 1 Low, 2 High
 #define CODEPLUG_KEY_W2_MIC_GAIN	0x802Eu	// uint: Mic gain, 0..10 (5 = the board's level)
@@ -61,7 +61,11 @@
 #define CODEPLUG_KEY_W2_FOLDERS		0x8034u	// bytes: the folders (the editor's, the radio doesn't read it)
 #define CODEPLUG_KEY_W2_CFOLDER		0x8035u	// bytes: byte n - 1 is contact n's folder + 1 (the editor's)
 #define CODEPLUG_KEY_W2_CZONE		0x8036u	// bytes: byte n - 1 is contact n's zone + 1 (the editor's)
+#define CODEPLUG_KEY_W2_CCOLOR		0x8038u	// bytes: W2WFP contact colors (w2wfp.md 38): 4 bytes each, the ID (u24) then bit 7 group, bits 0-3 the color
 #define CODEPLUG_KEY_W2_CH_CLIST	0x8037u	// bytes: byte n - 1 is channel n's contact list + 1 in bits 0-6, bit 7 private calls
+#define CODEPLUG_KEY_W2_TS_AUTO	0x8039u	// bytes: W2WFP channel n's timeslot in bits 2(n-1)..+1: 0 as programmed, 1 Auto, 2 Auto on TS1, 3 Auto on TS2
+#define CODEPLUG_KEY_W2_FOLDER_SYS	0x803Au	// bytes: per folder a count, then the Mode/Channel systems it serves + 1 (the editor's)
+#define CODEPLUG_KEY_W2_CZONES	0x803Bu	// bytes: per radio contact (u16 LE), a count, then its zones + 1 (the editor's)
 #define CODEPLUG_KEY_W2_CONTACT_SYS	0x8028u	// bytes: W2WFP contact n's trunked system, byte n-1: the system's number (1-255), 0 none
 #define CODEPLUG_KEY_W2_ZONE_SCAN	0x8022u	// bytes: byte i is zone i's scan list + 1 (0: the zone's own channels)
 #define CODEPLUG_KEY_W2_BW	0x800Eu	// bytes: the editor's per-system analog bandwidth (w2wfp.md 15), the radio doesn't read it

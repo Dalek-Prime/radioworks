@@ -58,6 +58,7 @@ WEAK const char *ui_svc_scan_list_name(uint8_t list) { (void)list; return ""; }
 WEAK void ui_svc_scan_zone_only(bool zone_only) { (void)zone_only; }
 WEAK uint8_t ui_svc_zone_scan_list(uint16_t zone) { (void)zone; return 0; }
 WEAK uint8_t ui_svc_w2_scan_show(void) { return 0; }
+WEAK void ui_svc_w2_ts_learned(uint8_t seq, uint16_t ch, uint8_t ts) { (void)seq; (void)ch; (void)ts; }
 WEAK bool ui_svc_roam(uint8_t cmd) { (void)cmd; return false; }
 #if CONFIG_DMR_TRUNK
 WEAK int ui_svc_t3_channel(uint16_t num, const channel_t *ch, bool *usable) { (void)num; (void)ch; (void)usable; return -1; }

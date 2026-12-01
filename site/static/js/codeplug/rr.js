@@ -754,6 +754,7 @@ const SHEET = {
 	zone: ["zone", "zone name"],
 	rxOnly: ["rx only"],
 	name: ["name", "channel name", "channel"],
+	ts: ["timeslot", "ts", "time slot", "slot", "timeslot auto", "ts auto", "auto timeslot"],
 };
 
 export function importSheet(m, sp, opts = {}) {
@@ -786,6 +787,7 @@ export function importSheet(m, sp, opts = {}) {
 	const head = rows[0] ?? [];
 	let ci = colOf(head, SHEET.contact);
 	const ti = colOf(head, SHEET.tg), zi = colOf(head, SHEET.zone), ri = colOf(head, SHEET.rxOnly), ni = colOf(head, SHEET.name);
+	const si = colOf(head, SHEET.ts);
 	if (ci < 0 && ti >= 0) {
 		ci = head.length;
 		head.push("TX Contact");
@@ -837,6 +839,11 @@ export function importSheet(m, sp, opts = {}) {
 		if (ri < 0) {
 			c.rxOnly = true;
 			note("receive_only");
+		}
+		// W2WFP (w2wfp.md 39): a sheet that doesn't say the timeslot: a DMR repeater channel finds its own (Auto)
+		if (si < 0 && c.mode === "dmr" && !c.kind && c.txHz && c.txHz !== c.rxHz && !c.dmo) {
+			c.tsAuto = 1;
+			note("ts_auto");
 		}
 		m.channels.push(c);
 		out.push({ section: zoneOf.get(c.name) || "", c });

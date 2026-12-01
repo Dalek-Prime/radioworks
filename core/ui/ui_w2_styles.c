@@ -39,6 +39,37 @@ static const w2_pal_t fut_dark = {
 	RGB565(47, 111, 208), RGB565(255, 255, 255), RGB565(95, 94, 90), RGB565(255, 255, 255)
 };
 
+// W2WFP contact colors (w2wfp.md 38), 1-14 as the editor names them: no red (the emergency's), and no color so dark
+// that Dark mode's black would swallow the band. Order and values never change: the codeplug stores the number
+static const struct { uint8_t r, g, b; } contact_rgb[15] = {
+	{ 0, 0, 0 },
+	{ 250, 204, 21 }, { 249, 115, 22 }, { 236, 72, 153 }, { 217, 70, 239 }, { 147, 51, 234 }, { 79, 70, 229 },
+	{ 14, 165, 233 }, { 6, 182, 212 }, { 20, 184, 166 }, { 34, 197, 94 }, { 132, 204, 22 }, { 146, 64, 14 },
+	{ 107, 114, 128 }, { 255, 255, 255 },
+};
+
+// A contact color's band and the text on it: black on a light color, white on a dark one (by its luma). False for none
+static bool contact_colors(uint8_t n, color_t *bg, color_t *fg)
+{
+	if (n == 0 || n >= sizeof contact_rgb / sizeof contact_rgb[0])
+		return false;
+	unsigned r = contact_rgb[n].r, g = contact_rgb[n].g, b = contact_rgb[n].b;
+	*bg = RGB565(r, g, b);
+	*fg = (r * 299u + g * 587u + b * 114u) / 1000u > 150u ? RGB565(0, 0, 0) : RGB565(255, 255, 255);
+	return true;
+}
+
+// The clock as the styles show it: "14:32", or "1432Z" in UTC (w2wfp.md 38)
+static void clock_text(sbuf_t *b, const ui_w2_facts_t *f)
+{
+	sb_u32(b, f->hh, 2);
+	if (!f->zulu)
+		sb_chr(b, ':');
+	sb_u32(b, f->mm, 2);
+	if (f->zulu)
+		sb_chr(b, 'Z');
+}
+
 // W2WFP (w2wfp.md 33): every screen in the style's look. Tactical: its one ink on its background everywhere, the
 // selection and the status strip inverted, the text in capitals. Modern: the theme's own, with its blue for the
 // selection and for transmitting (red stays the emergency's)
@@ -269,7 +300,7 @@ static void tac_info(const radio_view_t *v, const ui_state_t *s, const ui_w2_fac
 		strncpy(line, f->target, sizeof line - 1);
 		line[sizeof line - 1] = '\0';
 		upper(line);
-		text_center(ft, y + ft->h + 6, line, w, p->ink);
+		text_center(ft, y + ft->h + (gfx_height() >= UI_TALL_PX ? 6 : 3), line, w, p->ink);
 	}
 	(void)v;
 }
@@ -284,12 +315,22 @@ static void tac_home(const radio_view_t *v, const ui_state_t *s, const w2_pal_t 
 	ui_w2_facts_t f;
 	ui_w2_facts(v, s, &f);
 	gfx_clear(p->bg);
+	// A short screen (160x128 class): the same rows, stacked from the fonts' heights instead of spread over a portrait
+	// panel (w2wfp.md 30.1)
+	bool tall = gfx_height() >= UI_TALL_PX;
 
 	// Status row: PT (CT once encryption is in), the power in a box, SQ, the battery
-	int y = 2;
+	int y = tall ? 2 : 1;
 	int x = block(ft, 0, y, "PT", p->ink, p->bg) + 8;
 	boxed(ft, x, y, f.power, p->ink);
-	gfx_text(ft, (w - gfx_text_width(ft, "SQ")) / 2 + 12, y + 1, "SQ", p->ink);
+	// The clock where SQ stood, while there is GPS time (w2wfp.md 38)
+	if (f.clock) {
+		sb_init(&b, buf, sizeof buf);
+		clock_text(&b, &f);
+	} else {
+		strcpy(buf, "SQ");
+	}
+	gfx_text(ft, (w - gfx_text_width(ft, buf)) / 2 + (f.clock ? 0 : 12), y + 1, buf, p->ink);
 	if (!s->no_battery) {
 		sb_init(&b, buf, sizeof buf);
 		sb_str(&b, TR(W2_STYLE_BAT, "BAT "));
@@ -301,9 +342,9 @@ static void tac_home(const radio_view_t *v, const ui_state_t *s, const w2_pal_t 
 		else
 			gfx_text(ft, w - bw - 2, y + 1, buf, p->ink);
 	}
-	y += ft->h + 6;
+	y += ft->h + (tall ? 6 : 3);
 	gfx_fill(0, y, w, 2, p->ink);
-	y += 8;
+	y += tall ? 8 : 4;
 
 	// PRESET nn and the protocol (full mode only)
 	if (!s->w2_home) {
@@ -314,16 +355,16 @@ static void tac_home(const radio_view_t *v, const ui_state_t *s, const w2_pal_t 
 		gfx_text(ft, w - gfx_text_width(ft, f.proto) - 2, y, f.proto, p->ink);
 	}
 	// The zone, then the channel large, in the middle of the screen's upper part (a portrait panel has height to spare)
-	y = 92;
+	y = tall ? 92 : y + (s->w2_home ? 0 : ft->h + 2);
 	strncpy(buf, v->zone_name, sizeof buf - 1);
 	buf[sizeof buf - 1] = '\0';
 	upper(buf);
 	text_center(ft, y, buf, w, p->ink);
-	y += ft->h + 12;
+	y += ft->h + (tall ? 12 : 2);
 	tac_channel(ui_title(v), y, p->ink);
-	y += L->large->h + 28;
+	y += L->large->h + (tall ? 28 : 4);
 	gfx_fill(0, y, w, 2, p->ink);
-	y += 10;
+	y += tall ? 10 : 5;
 	tac_info(v, s, &f, p, y, emer_who);
 	style_toast(s, p, true);
 }
@@ -409,12 +450,13 @@ static void fut_icons(const ui_state_t *s, const ui_w2_facts_t *f, const w2_pal_
 		icon_gps(x, y, p->ink, p->bg);
 }
 
-// A full-width band with its word centered
+// A full-width band with its word centered (the medium font; a short screen's, the small one)
 static void fut_banner(int y, const char *word, color_t bg, color_t fg)
 {
-	const font_t *f = ui_layout.medium;
-	gfx_fill(0, y, gfx_width(), f->h + 8, bg);
-	gfx_text(f, center_x(f, word), y + 4, word, fg);
+	const font_t *f = gfx_height() >= UI_TALL_PX ? ui_layout.medium : ui_layout.small;
+	int pad = gfx_height() >= UI_TALL_PX ? 4 : 2;
+	gfx_fill(0, y, gfx_width(), f->h + 2 * pad, bg);
+	gfx_text(f, center_x(f, word), y + pad, word, fg);
 }
 
 static void fut_home(const radio_view_t *v, const ui_state_t *s, const w2_pal_t *p, const char *emer_who)
@@ -426,28 +468,35 @@ static void fut_home(const radio_view_t *v, const ui_state_t *s, const w2_pal_t 
 	ui_w2_facts_t f;
 	ui_w2_facts(v, s, &f);
 	gfx_clear(p->bg);
+	// A short screen (160x128 class): the same parts, stacked from the fonts' heights, the event in the small font
+	// (w2wfp.md 30.1)
+	bool tall = gfx_height() >= UI_TALL_PX;
+	const font_t *mid = tall ? L->medium : L->small;
 
 	// Status row: the signal left, the clock (only with a valid time) in the middle, the battery right
-	fut_signal(0, 3, f.bars, p);
+	fut_signal(0, tall ? 3 : 1, f.bars, p);
 	if (f.clock) {
 		sb_init(&b, buf, sizeof buf);
-		sb_u32(&b, f.hh, 2);
-		sb_chr(&b, ':');
-		sb_u32(&b, f.mm, 2);
-		gfx_text(L->small, center_x(L->small, buf), 2, buf, p->ink);
+		clock_text(&b, &f);
+		gfx_text(L->small, center_x(L->small, buf), tall ? 2 : 3, buf, p->ink);
 	}
 	if (!s->no_battery) {
-		gfx_icon_battery(w - 34, 4, 32, 14, s->battery_pct, p->ink, batt_low(v, s) ? p->em_bg : p->accent);
+		if (tall)
+			gfx_icon_battery(w - 34, 4, 32, 14, s->battery_pct, p->ink, batt_low(v, s) ? p->em_bg : p->accent);
+		else
+			gfx_icon_battery(w - 26, 4, 24, 11, s->battery_pct, p->ink, batt_low(v, s) ? p->em_bg : p->accent);
 	}
-	gfx_fill(0, 24, w, 2, p->ink);
-	fut_icons(s, &f, p, 34);
+	int y = tall ? 24 : 19;
+	gfx_fill(0, y, w, tall ? 2 : 1, p->ink);
+	y += tall ? 10 : 4;
+	fut_icons(s, &f, p, y);
 
 	// The channel large, the zone under it
-	int y = 78;
+	y = tall ? 78 : y + L->tiny->h + 5;
 	text_center_scaled(L->large, y, ui_title(v), w, p->ink);
-	y += L->large->h + 4;
-	text_center_scaled(L->medium, y, v->zone_name, w, p->ink);
-	y += L->medium->h + 8;
+	y += L->large->h + (tall ? 4 : 1);
+	text_center_scaled(mid, y, v->zone_name, w, tall ? p->ink : p->dim);
+	y += mid->h + (tall ? 8 : 3);
 	if ((ui_svc_w2_style_extras() & 2) && !s->w2_home) {
 		sb_init(&b, buf, sizeof buf);
 		sb_str(&b, f.proto);
@@ -459,9 +508,11 @@ static void fut_home(const radio_view_t *v, const ui_state_t *s, const w2_pal_t 
 			sb_str(&b, "  ");
 			sb_str(&b, f.info_l);
 		}
-		text_center(L->small, y, buf, w, p->dim);
+		if (tall)
+			text_center(L->small, y, buf, w, p->dim);
 	}
-	y += L->small->h + 22;
+	if (tall)
+		y += L->small->h + 22;
 
 	// The event banner, only while something happens, and who under it
 	const char *under = NULL;
@@ -472,7 +523,9 @@ static void fut_home(const radio_view_t *v, const ui_state_t *s, const w2_pal_t 
 		fut_banner(y, f.waiting ? TR(CALL_STATE_WAITING, "WAITING") : "TX", p->tx_bg, p->tx_fg);
 		under = f.target[0] && !s->w2_home ? f.target : f.who;	// simple mode shows no talkgroup
 	} else if (f.rx) {
-		fut_banner(y, "RX", p->rx_bg, p->rx_fg);
+		color_t cb = p->rx_bg, cf = p->rx_fg;	// the caller's or its talkgroup's color (w2wfp.md 38)
+		(void)contact_colors(f.color, &cb, &cf);
+		fut_banner(y, "RX", cb, cf);
 		under = f.who;
 	} else if (f.scan) {
 		sb_init(&b, buf, sizeof buf);
@@ -482,20 +535,20 @@ static void fut_home(const radio_view_t *v, const ui_state_t *s, const w2_pal_t 
 			sb_str(&b, f.scan_name);
 		}
 		char fit[40];
-		gfx_text_fit(L->medium, buf, w - 8, fit, sizeof fit);
+		gfx_text_fit(mid, buf, w - 8, fit, sizeof fit);
 		fut_banner(y, fit, p->sc_bg, p->sc_fg);
 	} else if ((ui_svc_w2_style_extras() & 1) && f.last[0]) {
 		sb_init(&b, buf, sizeof buf);
 		sb_str(&b, TR(W2_STYLE_LAST, "LAST: "));
 		sb_str(&b, f.last);
-		text_center(L->small, y + 6, buf, w, p->dim);
+		text_center(L->small, y + (tall ? 6 : 2), buf, w, p->dim);
 	}
-	y += L->medium->h + 14;
+	y += mid->h + (tall ? 14 : 6);
 	if (under != NULL && under[0])
-		text_center_scaled(L->medium, y, under, w, p->ink);
+		text_center_scaled(mid, y, under, w, p->ink);
 	// The talk group under the caller (full mode; simple mode hides it)
 	if (f.rx && !s->w2_home && f.target[0] && emer_who == NULL)
-		text_center(L->small, y + L->medium->h + 4, f.target, w, p->dim);
+		text_center(L->small, y + mid->h + (tall ? 4 : 1), f.target, w, p->dim);
 	style_toast(s, p, false);
 }
 
@@ -546,6 +599,8 @@ int ui_w2_style_top(const radio_view_t *v, const ui_state_t *s, radio_state_t st
 		word = "RX";
 		cb = p->rx_bg;
 		cf = p->rx_fg;
+		if (!tac && fa.rx && !fa.emergency)
+			(void)contact_colors(fa.color, &cb, &cf);
 	} else if (st == RS_TX_DENIED) {
 		word = TR(TOP_STATE_NO_TX, "NO TX");
 		cb = p->em_bg;
@@ -564,6 +619,13 @@ int ui_w2_style_top(const radio_view_t *v, const ui_state_t *s, radio_state_t st
 		gfx_rect(x, 0, pw, h, p->ink);
 		gfx_text(f, x + 3, ty, fa.power, p->ink);
 		gfx_text(f, x + pw + 6, ty, fa.proto, p->ink);
+		int left = x + pw + 6 + gfx_text_width(f, fa.proto) + f->w;
+		if (fa.clock) {	// the clock in the middle, as Home's, clear of the mode (w2wfp.md 38)
+			sb_init(&b, buf, sizeof buf);
+			clock_text(&b, &fa);
+			int cx = center_x(f, buf);
+			gfx_text(f, cx < left ? left : cx, ty, buf, p->ink);
+		}
 		if (!s->no_battery) {
 			sb_init(&b, buf, sizeof buf);
 			sb_str(&b, TR(W2_STYLE_BAT, "BAT "));
@@ -584,9 +646,7 @@ int ui_w2_style_top(const radio_view_t *v, const ui_state_t *s, radio_state_t st
 			strip_chip(f, x, h, word, cb, cf, true);
 		if (fa.clock) {
 			sb_init(&b, buf, sizeof buf);
-			sb_u32(&b, fa.hh, 2);
-			sb_chr(&b, ':');
-			sb_u32(&b, fa.mm, 2);
+			clock_text(&b, &fa);
 			gfx_text(f, center_x(f, buf), ty, buf, p->ink);
 		}
 		if (!s->no_battery) {

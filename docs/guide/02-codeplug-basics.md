@@ -46,10 +46,15 @@ then use **New** on the right.
   add talkgroups to it one at a time, or type a range (From 1, To 6) and press **Add a range**.
 - **A single**: leave the box unticked, give it a name and a number, and press Create.
 
-Example: a group **MHB**, mode DMR, timeslot TS2, with TGs 1 to 6. Rename each one in the table (1 Local, 2 Statewide
-and so on). Every talkgroup in the group is DMR on TS2, unless you give one its own timeslot.
+Example: a group **MHB**, mode DMR, with TGs 1 to 6. Rename each one in the table (1 Local, 2 Statewide and so on).
+Every talkgroup in the group is DMR. A talkgroup has no timeslot: set the timeslot on the channel that talks to it.
 
-On the Contacts tab, a group like **Fire units** holds the radios you want names for. In **Mode/Channel**, pick a
+Tick the group's **Systems** (the Mode/Channel systems that use it). A channel of a ticked system then lists only those
+talkgroups in its TX Contact list, instead of every contact in the codeplug. **Show all** at the bottom of the list
+brings back the full list. A Mixed system's DMR channels list its DMR groups, its NXDN channels its NXDN groups.
+
+On the Contacts tab, a group like **Fire units** holds the radios you want names for. A radio can be in any number of
+zones: tick them in its **Zones** list. In **Mode/Channel**, pick a
 channel and set its **Contact list** to Fire units. Tick **Private calls from this list** to allow private calls to
 those radios. (The radio still shows names from every contact; using the channel's list for private calls comes in a
 later firmware update.)

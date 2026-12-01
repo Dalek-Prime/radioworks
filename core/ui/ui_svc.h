@@ -142,6 +142,9 @@ const char *ui_svc_scan_list_name(uint8_t list);
 void ui_svc_scan_zone_only(bool zone_only);
 uint8_t ui_svc_zone_scan_list(uint16_t zone);
 uint8_t ui_svc_w2_scan_show(void);
+// W2WFP Auto timeslot (w2wfp.md 39): the radio view's last learned slot (radio_dmr_view_t.ts_learn_*), every tick; a new
+// one is kept in the codeplug
+void ui_svc_w2_ts_learned(uint8_t seq, uint16_t ch, uint8_t ts);
 // Dual watch (docs/ux/dual-watch.md): two channels, each a channel of any zone or the VFO. ref[sel] is the selected
 // one: PTT transmits on it (and the watch goes on after), keys and quick settings act on it. NULL refs stop the
 // watch on the selected one. False: the radio can't watch this pair (today's radio core: two channels of one zone)
@@ -241,6 +244,7 @@ typedef struct {
 	uint16_t hdop10;	// horizontal dilution x 10, 0xFFFF unknown
 	uint16_t speed_kmh, course;	// 0xFFFF unknown
 	uint32_t utc_hms;	// hhmmss, 0xFFFFFFFF unknown
+	uint32_t date;		// ddmmyy, 0 unknown (the clock's daylight saving, w2wfp.md 42)
 } ui_position_t;
 bool ui_svc_position(ui_position_t *out);	// false: no GPS on this radio (or off)
 #if CONFIG_GPS && CONFIG_POSITION && CONFIG_SATELLITE_TLE
@@ -566,6 +570,9 @@ uint8_t ui_svc_w2_night_level(void);
 // W2WFP display styles' extras (CODEPLUG_KEY_W2_STYLE_EXTRA, w2wfp.md 30): bit 0 Modern's LAST line at idle, bit 1 its
 // protocol line, bit 2 Tactical simple mode's LAST line
 uint8_t ui_svc_w2_style_extras(void);
+// W2WFP contact colors (w2wfp.md 38): the color (1-15) the codeplug gives this ID as a talkgroup (group) or a radio, 0
+// none. From a table read when the codeplug lands: cheap enough for every frame
+uint8_t ui_svc_w2_color(uint32_t id, bool group);
 #endif
 // W2WFP (w2wfp.md 4): channel n hides the talkgroup in simple mode's call area (CODEPLUG_KEY_W2_HIDE_TG)
 bool ui_svc_w2_hide_tg(uint16_t channel);

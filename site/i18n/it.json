@@ -1668,8 +1668,12 @@
  "editor.col.tx_tone": "Tono TX",
  "editor.col.cc": "Color code",
  "editor.col.ts": "Timeslot",
+ "editor.ts.auto": "Automatico",
+ "editor.ts.auto_on": "Automatico (TS{ts})",
  "editor.col.contact": "Contatto TX",
+ "editor.contact.show_all": "Mostra tutti i {n} contatti…",
  "editor.col.rx_list": "Lista gruppi RX",
+ "editor.col.rx_list_system": "Lista gruppi RX (impostata da {name})",
  "editor.col.rx_only": "Solo RX",
  "editor.col.zone_skip": "Salta nella scansione zona",
  "editor.col.all_skip": "Salta nella scansione di tutti i canali",
@@ -2388,5 +2392,12 @@
  "editor.sig.play": "Riproduci",
  "editor.sig.roll": "La catena come tono nel tempo, {ms} ms",
  "editor.sig.no_audio": "Nessun audio qui",
- "editor.sig.empty": "Nessun passo: il suono standard"
+ "editor.sig.empty": "Nessun passo: il suono standard",
+ "editor.w2.utc_help": "L'orologio è l'ora del GPS: compare solo quando il GPS ha l'ora. Imposta le ore da UTC in ora solare (New York: UTC-5) e la regola dell'ora legale qui sotto, oppure usa il fuso orario di questo computer.",
+ "editor.w2.utc_computer": "Usa il fuso orario di questo computer",
+ "editor.w2.dst": "Ora legale",
+ "editor.w2.dst_off": "No (ora solare tutto l'anno)",
+ "editor.w2.dst_us": "USA / Canada",
+ "editor.w2.dst_eu": "Europa",
+ "editor.w2.dst_help": "La radio sposta l'orologio avanti e indietro di un'ora nelle date della regola, dalla data del GPS. Zulu non cambia."
 }
