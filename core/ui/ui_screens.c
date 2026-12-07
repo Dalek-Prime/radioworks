@@ -1051,9 +1051,9 @@ static bool draw_w2_logo(const char *board_name, const char *version, const char
 		}
 	}
 	y += W2WFP_LOGO_SIZE + 2 * gap;
-	gfx_text(nf, (w - gfx_text_width(nf, "W2WFP")) / 2, y, "W2WFP", ui_col.fg);
+	gfx_text(nf, (w - gfx_text_width(nf, "Horseshoe")) / 2, y, "Horseshoe", ui_col.fg);
 	y += nf->h;
-	gfx_text(rf, (w - gfx_text_width(rf, "RadioWorks")) / 2, y, "RadioWorks", cols[2]);
+	gfx_text(rf, (w - gfx_text_width(rf, "Amatuer Radio Club")) / 2, y, "Amatuer Radio Club", cols[2]);
 	y += rf->h + gap;
 	for (int i = 0; i < 2; i++) {
 		if (lines[i][0] == '\0')

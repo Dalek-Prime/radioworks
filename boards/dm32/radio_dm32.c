@@ -21,6 +21,8 @@
 
 #define UHF_FROM_HZ		280000000u	// PA / LNA band split (8.5)
 #define MIC_GAIN_DB		11u		// GCR_ADCL at init (9.1)
+#define MIC_GAIN_DB_B	28u		// GCR_ADCL for Analog rf_b TX
+#define MIC_GAIN_DB_D_B	18u		// GCR_ADCL for Digital rf_B TX
 // DMR bursts on the shared RF-burst task (dmr_rfburst.h), timed from the RF TX interrupt (hardware-dm32.md 8.5). The PA
 // keys up from the power cal table (radio/pa_keyup.h): a drive boost sized for the step, then the
 // step's drive. A low step's drive alone took 3-4 ms to full power; with the boost every step is up by the first
@@ -69,23 +71,35 @@ static const pa_keyup_cfg_t keyup_cfg[2] = {
 // FM TX limiter (FM_DEV_COEF b23:16, hrc7000_t.fm_tx_limit) at 12.5 / 25 kHz: the driver's default 4 holds mic audio
 // to about 1.65 kHz peak at 25 kHz (modem-hrc7000.md 8.4). The values measured on the other FD6818 board; at 12.5 kHz a loud whistle and
 // voice peaked at 1.3 kHz (99.9 %) on the SDR bench, so the 12.5 kHz value may still be low. 25 kHz not measured yet
-#define FM_TX_LIMIT_12K5	5u
-#define FM_TX_LIMIT_25K		0x0Fu
+#define FM_TX_LIMIT_12K5	0x5u
+#define FM_TX_LIMIT_25K		0x07u
+#define FM_TX_LIMIT_12K5_B	0x07u
+#define FM_TX_LIMIT_25K_B	0x14u
+
 #define FD_REG_NOISE		0x65u
 #define FD_REG_RSSI		0x67u
 // Two RF sections (hardware-dm32.md 8.10): the newer one's FD6818 doesn't lock on the default set-up and takes set-up B,
 // with these writes on top. Which one the radio has is found at start-up (rf_detect)
 #define RF_PROBE_HZ		145000000u	// in band on both sections
 #define RF_LOCK_MS		20u		// the probe's wait for the lock bit after the tune
-#define FD_REG_TX_AUX		0x50u		// set-up B: around each switch to TX
-#define FD_TX_AUX_FM_PRE	0xBB20u		// FM, before the switch
-#define FD_TX_AUX_FM		0x3B20u		// FM, after
-#define FD_TX_AUX_DMR		0x3B18u		// DMR burst, after
-#define FD_REG_CSS_A		0x2Eu		// set-up B: two words by the receive sub-audio type
-#define FD_REG_CSS_B		0x2Fu
-#define FD_REG40_BASE		0x3480u		// set-up B, FM transmit: 0x40 = this + the calibration byte
+#define FD_REG_TX_AUDIO        0x50u
+#define FD_TX_AUDIO_ON         0x3B18u
+#define FD_TX_AUDIO_MUTED      0xBB18u
+#define FD_REG_DEC_IN          0x24u
+#define FD_REG_CSS_A           0x2Eu           // set-up B: two words by the receive sub-audio type
+#define FD_REG_CSS_B           0x2Fu
+#define FD_REG_7D              0x7Du
+#define FD_7D_B                0xEA2Cu
+#define FD_REG_GPIO_DIR        0x33u
+#define FD_REG_GPIO_FN         0x34u
+#define FD_GPIO5_DIR           0x0202u
+#define FD_GPIO5_FN_MASK       0x00F0u
+#define FD_GPIO5_FN            0x0010u
+#define FD_REG_RX_GATE         0x28u
+#define FD_RX_GATE_CLOSED      0x0A40u
+#define FD_RX_GATE_OPEN        0x0B40u
+#define FD_REG40_BASE          0x3480u         // set-up B, FM transmit: 0x40 = this + the calibration byte
 #define C7_RF_MODE_RX_INVERT	(1u << 15)	// HR_C7000 RF_MODE: RX IQ invert, off on the newer section
-
 static fd6818_t fd;
 static rfbus_3w_t fd_bus;
 static hrc7000_t modem;
@@ -119,6 +133,7 @@ static bool afsk_tx;		// APRS tones play through the prompt FIFO into the modula
 static uint8_t amp_users;	// AMP_* bits (the debug link's board.amp_users)
 
 static void speaker_source(void);
+static void rx_gate(void);
 static void ring_play(void);
 static void amp(uint8_t who, bool on);
 static void tx_tone_side(bool on);
@@ -226,9 +241,7 @@ static void burst_switch(void)
 {
 	lna(tx_hz, false);
 	fd6818_dmr_burst_at(&fd, true, fd.variant->bw_dmr, synth_hz(tx_hz));
-	if (rf_b) {
-		fd6818_write(&fd, FD_REG_TX_AUX, FD_TX_AUX_DMR);
-	}
+	fd6818_write(&fd, FD_REG_TX_AUDIO, FD_TX_AUDIO_ON);
 }
 
 // One burst's TX on, from the RF task (dmr_rfburst.h): the key-up's points in time order (the boost, the PA on, the
@@ -342,6 +355,10 @@ static void rf_detect(void)
 	rf_unlocked = i == 2;
 	fd6818_set_state(&fd, FD6818_STATE_IDLE);
 	if (rf_b) {
+		fd6818_write(&fd, FD_REG_7D, FD_7D_B);
+		fd6818_write(&fd, FD_REG_GPIO_DIR, (uint16_t)(fd6818_read(&fd, FD_REG_GPIO_DIR) & ~FD_GPIO5_DIR));
+		fd6818_write(&fd, FD_REG_GPIO_FN,
+			(uint16_t)((fd6818_read(&fd, FD_REG_GPIO_FN) & ~FD_GPIO5_FN_MASK) | FD_GPIO5_FN));
 		hrc7000_wr(&modem, C7_RF_MODE, hrc7000_rd(&modem, C7_RF_MODE) & ~C7_RF_MODE_RX_INVERT);
 	}
 }
@@ -353,9 +370,9 @@ static void init(void)
 	hrc_modem_analog_init(DAC_C_INIT);
 	pa_off();
 	lna(0, false);
-	hrc7000_power_on_init(&modem, bf_cal_tx_center(), MIC_GAIN_DB);
-	modem.fm_tx_limit[0] = FM_TX_LIMIT_12K5;
-	modem.fm_tx_limit[1] = FM_TX_LIMIT_25K;
+	hrc7000_power_on_init(&modem, bf_cal_tx_center(), rf_b ? MIC_GAIN_DB_B : MIC_GAIN_DB);
+	modem.fm_tx_limit[0] = rf_b ? FM_TX_LIMIT_12K5_B : FM_TX_LIMIT_12K5;
+	modem.fm_tx_limit[1] = rf_b ? FM_TX_LIMIT_25K_B : FM_TX_LIMIT_25K;
 	hrc7000_set_rf_tx_lead(&modem, RF_TX_LEAD);
 #if CONFIG_DMR
 	pa_keyup_init(&keyup_cfg[1], KEYUP_MAX_AHEAD_US, DAC_MAX);
@@ -384,12 +401,12 @@ static void wake(void)
 	}
 }
 
-// Set-up B's two receive sub-audio words: CTCSS one pair, DCS and no tone the other
-static void css_words(bool ctcss)
+// Set-up B's two receive sub-audio words: DCS one pair, CTCSS and no tone the other
+static void css_words(bool dcs)
 {
 	if (rf_b) {
-		fd6818_write(&fd, FD_REG_CSS_A, ctcss ? 0x8608u : 0x9608u);
-		fd6818_write(&fd, FD_REG_CSS_B, ctcss ? 0x1890u : 0x9890u);
+		fd6818_write(&fd, FD_REG_CSS_A, dcs ? 0x9608u : 0x8608u);
+		fd6818_write(&fd, FD_REG_CSS_B, dcs ? 0x9890u : 0x1890u);
 	}
 }
 
@@ -403,7 +420,7 @@ static void set_mode(radio_mode_t m)
 		fd6818_set_mode(&fd, FD6818_MODE_DMR);	// the FM channel's receive tone off (0x51 would key it on the 4FSK)
 		css_words(false);
 		hrc_dac_b_power(true);	// FM receive powers DAC B down; DMR needs it (hardware-dm32.md 3.8)
-		hrc7000_dmr_enter(&modem, hrc7000_mod_bias(bf_cal_tx_center(), bf_cal_modcal(rx_hz)), MIC_GAIN_DB);
+		hrc7000_dmr_enter(&modem, hrc7000_mod_bias(bf_cal_tx_center(), bf_cal_modcal(rx_hz)), rf_b ? MIC_GAIN_DB_D_B : MIC_GAIN_DB);
 		mode = RADIO_MODE_DMR;
 		hrc_dmr_enter();
 	} else {
@@ -421,7 +438,7 @@ static void set_mode(radio_mode_t m)
 // transmission, dmr_tx_end): the burst switch already put the FD6818 in RX; on the same channel it stays as it is
 static bool rx_tune(uint32_t hz, radio_bw_t bw, const subtone_t *tone, bool am, bool keep)
 {
-	if (!board_in_band(hz, false) || (am && (mode != RADIO_MODE_FM || rf_b))) {	// AM: not worked out on set-up B
+	if (!board_in_band(hz, false) || (am && (mode != RADIO_MODE_FM))) {	// AM: not worked out on set-up B
 		return false;
 	}
 	dmr_disarm();	// a retune ends DMR TX (the hotspot's rx() disarms too)
@@ -450,16 +467,14 @@ static bool rx_tune(uint32_t hz, radio_bw_t bw, const subtone_t *tone, bool am, 
 		// The FD6818 detects the tone on its own demodulated audio: the C7000's detector gets no audio while the
 		// FD6818 plays FM to the speaker (hardware-dm32.md 8.4)
 		fd6818_set_rx_tone(&fd, fd_tone(tone != NULL ? tone->type : TONE_NONE), tone != NULL ? tone->value : 0);
-		css_words(tone != NULL && tone->type == TONE_CTCSS);
+		css_words(tone != NULL && (tone->type == TONE_DCS || tone->type == TONE_DCS_INV));
 #if CONFIG_AM_RX
 		fd6818_set_am(&fd, am);	// every AM tune: full gain again for the new channel; FM: AM off
 #endif
 	}
-	rx_hz = hz;
-	rx_bw = bw;
-	rx_tone = tone != NULL ? *tone : (subtone_t){ TONE_NONE, 0 };
 	have_rx = true;
 	transmitting = false;
+	rx_gate();
 	speaker_source();
 	return true;
 }
@@ -536,6 +551,7 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 	fd6818_set_freq(&fd, synth_hz(mode == RADIO_MODE_DMR && have_rx ? rx_hz : hz));
 	hrc_dac_b_power(true);
 	transmitting = true;
+	rx_gate();
 	if (mode == RADIO_MODE_DMR) {
 		// 8.5 "Enter DMR TX": the PA select and drive wait for each burst's sequence. Between bursts the radio
 		// receives: the FD6818 in RX and the LNA on until the RF task switches to the first burst (burst_on). In TX
@@ -552,6 +568,10 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 		lna(hz, false);
 		fd6818_set_rx_tone(&fd, FD6818_TONE_NONE, 0);	// 0x51's enable would add the FD6818's tone to the C7000's
 		fd6818_fm_tx_prepare(&fd);
+		fd6818_write(&fd, FD_REG_DEC_IN, 0x0000u);
+		if (rf_b && mode == RADIO_MODE_FM) {
+    		fd6818_write(&fd, FD_REG_RX_GATE, FD_RX_GATE_CLOSED);
+		}
 		if (rf_b && bf_cal_valid()) {
 			// The band's calibration byte; without calibration the power-on word stays. The next rx() puts the
 			// band word back (fd6818_set_freq)
@@ -563,12 +583,9 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 		hrc7000_fm_tx(&modem, tx_wide);
 		hrc_pin_write(PIN_MIC_PATH, true);
 		fd6818_set_bandwidth(&fd, fm_bw_reg(bw));
-		if (rf_b) {
-			fd6818_write(&fd, FD_REG_TX_AUX, FD_TX_AUX_FM_PRE);
-		}
 		fd6818_set_state(&fd, FD6818_STATE_TX);
+		fd6818_write(&fd, FD_REG_TX_AUDIO, FD_TX_AUDIO_ON);
 		if (rf_b) {
-			fd6818_write(&fd, FD_REG_TX_AUX, FD_TX_AUX_FM);
 			hal_delay_ms(1);
 		}
 		pa_key();
@@ -581,6 +598,7 @@ static void tx_end(bool keep)
 {
 	dmr_disarm();
 	pa_off();
+	fd6818_write(&fd, FD_REG_TX_AUDIO, FD_TX_AUDIO_MUTED);
 #if CONFIG_APRS_AFSK
 	if (afsk_tx) {
 		hrc_afsk.tx_stop();	// the core stops the tones first; this is the safety net
@@ -750,9 +768,18 @@ uint8_t dm32_amp_users(void)
 	return amp_users;
 }
 
+static void rx_gate(void)
+{
+	if (rf_b && mode == RADIO_MODE_FM) {
+		bool open = !transmitting && (rx_audio || aprs_listen);
+		fd6818_write(&fd, FD_REG_RX_GATE, open ? FD_RX_GATE_OPEN : FD_RX_GATE_CLOSED);
+	}
+}
+
 static void audio(bool on)
 {
 	rx_audio = on;
+	rx_gate();
 	if (!on) {
 		amp(AMP_RADIO, false);	// before the source switch, so the switch doesn't click
 	}
